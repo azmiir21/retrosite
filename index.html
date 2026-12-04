@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10131c" />
+  <meta name="description" content="Retrosite — play compatible retro games in your browser." />
+  <title>Retrosite — Retro Games</title>
+</head>
+
+<body>
+  <div class="app-shell">
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Retrosite home">
+        <span class="brand-mark">R</span> RETROSITE
+      </a>
+
+      <nav aria-label="Main navigation">
+        <a href="#library">Games</a>
+        <a href="#player">Player</a>
+      </nav>
+
+      <span class="access-note">No accounts · Free to play</span>
+    </header>
+
+    <main>
+
+      <section class="hero">
+        <div>
+          <p class="eyebrow">THE CLASSICS, IN YOUR BROWSER</p>
+          <h1>Press start.<br /><span>Go retro.</span></h1>
+          <p class="hero-copy">
+            A growing collection of compatible classic games.
+            No account required.
+          </p>
+          <a class="primary-link" href="#player">
+            Open game player <span aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <div class="hero-art" aria-hidden="true">
+          <div class="pixel-sun"></div>
+          <div class="pixel-platform platform-one"></div>
+          <div class="pixel-platform platform-two"></div>
+          <div class="pixel-character">R</div>
+        </div>
+      </section>
+
+      <!-- GAME LIBRARY -->
+      <section class="section-heading" id="library">
+
+  <div>
+    <p class="eyebrow">YOUR ARCADE</p>
+    <h2>Game library</h2>
+    <p id="library-count" class="library-count">Loading library...</p>
+  </div>
+
+  <div class="library-actions">
+
+    <label class="search-wrap">
+      <span class="sr-only">Search games</span>
+      <input
+        id="game-search"
+        type="search"
+        placeholder="Search games..."
+        autocomplete="off"
+      />
+    </label>
+
+    <label class="file-button library-upload">
+      <span>＋ Add games to library</span>
+      <input
+        id="library-files"
+        type="file"
+        accept=".gba,.zip"
+        multiple
+      />
+    </label>
+
+  </div>
+</section>
+
+
+      <section
+        class="library-grid"
+        id="game-list"
+        aria-live="polite"
+      >
+        <div class="library-empty" id="library-empty">
+          Your library is empty. Select "Add games to library" to upload games.
+        </div>
+      </section>
+
+      <!-- GAME PLAYER -->
+      <section class="player-section" id="player">
+
+        <div class="section-heading player-heading">
+          <div>
+            <p class="eyebrow">PLAY IN YOUR BROWSER</p>
+            <h2>Game player</h2>
+          </div>
+
+          <span class="status-pill" id="status">
+            Waiting for a ROM
+          </span>
+        </div>
+
+        <div class="player-toolbar">
+          <label class="file-button">
+            Select one game
+            <input
+              id="rom-file"
+              type="file"
+              accept=".gba,.zip"
+            />
+          </label>
+
+          <button
+            type="button"
+            id="fullscreen-button"
+            class="toolbar-button"
+          >
+            Fullscreen
+          </button>
+        </div>
+
+        <div class="handheld" id="handheld">
+          <div class="screen-frame" id="screen-frame">
+
+            <div class="screen-placeholder" id="screen-placeholder">
+              <div class="placeholder-icon">▶</div>
+              <strong>RETROSITE</strong>
+              <span>Select a game from your library to begin</span>
+            </div>
+
+            <div
+              class="emulator-stage"
+              id="emulator-stage"
+            ></div>
+
+          </div>
+        </div>
+
+        <!-- PLAYER APPEARANCE -->
+        <details class="customize-panel">
+          <summary>Customize player appearance</summary>
+
+          <div class="settings-grid">
+            <label>
+              Background colour
+              <input
+                id="background-color"
+                type="color"
+                value="#202638"
+              />
+            </label>
+
+            <label>
+              Screen width
+              <input
+                id="screen-width"
+                type="range"
+                min="45"
+                max="100"
+                value="78"
+              />
+            </label>
+
+            <button
+              type="button"
+              id="reset-settings"
+              class="toolbar-button"
+            >
+              Reset appearance
+            </button>
+          </div>
+
+          <p class="settings-note">
+            Keyboard and virtual gamepad settings are managed
+            through the built-in EmulatorJS controller.
+          </p>
+        </details>
+
+        <p class="help-text">
+          Keyboard: Arrow keys = directions · X = B · Z = A ·
+          Q/E = L/R · Enter = Start · V = Select.
+        </p>
+
+        <p
+          class="message"
+          id="message"
+          role="status"
+          aria-live="polite"
+        >
+          Add games to your library or select one game file.
+        </p>
+
+      </section>
+    </main>
+
+    <footer>
+      <span>RETROSITE</span>
+      <span>Built for classic gaming.</span>
+    </footer>
+
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
