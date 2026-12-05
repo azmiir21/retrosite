@@ -60,8 +60,8 @@ h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.04em; }
 .toolbar-button:disabled { opacity: .4; cursor: not-allowed; }
 .handheld { position: relative; min-height: 540px; padding: 88px 24px 92px; border: 1px solid #ffffff26; border-radius: 28px; background: var(--handheld-color); overflow: hidden; display: flex; justify-content: center; align-items: center; }
 .screen-frame { position: relative; z-index: 1; width: var(--screen-width); max-width: 720px; aspect-ratio: 3 / 2; display: grid; place-items: center; overflow: hidden; border: 10px solid #0b0e15; border-radius: 9px; background: #05070b; box-shadow: 0 12px 40px #0008; }
-.emulator-stage { width: 100%; height: 100%; display: grid; place-items: center; }
-.emulator-stage canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.emulator-stage { width: 95%; height: 95%; display: grid; place-items: center; }
+.emulator-stage canvas { display: block; width: 95%; height: 95%; object-fit: contain; image-rendering: pixelated; }
 .screen-placeholder { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #9ba6bb; background: repeating-linear-gradient(0deg, #0b101b, #0b101b 3px, #0e1421 3px, #0e1421 6px); text-align: center; }
 .screen-placeholder[hidden] { display: none; }
 .screen-placeholder strong { color: #b5f36b; letter-spacing: .2em; }
@@ -77,9 +77,8 @@ h2 { margin: 5px 0 0; font-size: 30px; letter-spacing: -.04em; }
 .action-cluster { position: absolute; z-index: 4; right: 7%; bottom: 83px; width: calc(var(--control-size) * 2.4); height: calc(var(--control-size) * 1.7); }
 .action-key { width: var(--control-size); height: var(--control-size); border-radius: 50%; font-weight: 700; font-size: 17px; }
 .key-a { top: 0; right: 0; }.key-b { bottom: 0; left: 0; }
-.system-keys { position: absolute; z-index: 4; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; }
-.system-key { border: 0; border-radius: 20px; padding: 6px 14px; color: #d6ddec; background: #0e1420; font: 10px 'DM Mono', monospace; transform: rotate(-15deg); touch-action: none; }
-.system-key + .system-key { transform: rotate(-15deg); }
+.system-keys { position: absolute; z-index: 4; bottom: 5px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; }
+.system-key { border: 0; border-radius: 20px; padding: 6px 14px; color: #d6ddec; background: #0e1420; font: 10px 'DM Mono', monospace; touch-action: none; }
 .virtual-key:active { filter: brightness(1.25); transform: scale(.96); }
 .controls-hidden .virtual-key { visibility: hidden; }
 .controls-overlay .screen-frame { width: 100%; max-width: none; }
@@ -176,37 +175,37 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
 /* D-pad: left side */
 .dpad {
   z-index: 5;
-  width: calc(var(--control-size, 58px) * 2.15);
-  height: calc(var(--control-size, 58px) * 2.15);
+  width: calc(var(--control-size, 55px) * 2.12);
+  height: calc(var(--control-size, 55px) * 2.12);
   left: 3%;
-  bottom: 55px;
+  bottom: 50px;
 }
 
 .dpad-key {
-  width: var(--control-size, 58px);
-  height: var(--control-size, 58px);
-  opacity: var(--control-opacity, .88);
+  width: var(--control-size, 55px);
+  height: var(--control-size, 55px);
+  opacity: var(--control-opacity, .75);
   background-color: var(--control-color, #d8e0f0);
   color: #17202d;
 }
 
 .dpad .up {
   top: 0;
-  left: var(--control-size, 58px);
+  left: var(--control-size, 55px);
 }
 
 .dpad .down {
   bottom: 0;
-  left: var(--control-size, 58px);
+  left: var(--control-size, 55px);
 }
 
 .dpad .left {
-  top: var(--control-size, 58px);
+  top: var(--control-size, 55px);
   left: 0;
 }
 
 .dpad .right {
-  top: var(--control-size, 58px);
+  top: var(--control-size, 55px);
   right: 0;
 }
 
@@ -230,11 +229,11 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
 /* Start and select */
 .system-keys {
   z-index: 5;
-  bottom: 17px;
+  bottom: 2px;
 }
 
 .system-key {
-  opacity: var(--control-opacity, .88);
+  opacity: var(--control-opacity, .70);
 }
 
 /* Hiding controls only happens when checkbox is enabled */
@@ -340,16 +339,16 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
 .emulator-stage {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  width: 95%;
+  height: 95%;
   z-index: 2;
   background: #080b12;
 }
 
 .emulator-frame {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 95%;
+  height: 95%;
   border: 0;
   background: #080b12;
 }
@@ -475,18 +474,18 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
 }
 
 .remove-game {
-  border: 1px solid rgba(255,255,255,.16);
+  border: 1px solid rgb(255, 0, 0);
   border-radius: 7px;
-  padding: 8px 12px;
+  padding: 4px 10px;
   color: #c6cad5;
   background: transparent;
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
+  font-size: 10px;
 }
 
 .remove-game:hover {
-  background: rgba(255,255,255,.08);
+  background: rgba(255, 0, 0, 0.205);
 }
 
 .library-empty {
