@@ -512,3 +512,10 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
     justify-content: flex-start;
   }
 }
+@media (max-width: 768px){
+  #screen-frame {
+    width: calc(100%-10px);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
