@@ -105,12 +105,15 @@
 
       // EmulatorJS native touchscreen controller.
       // Button input indexes: B=0, A=8, Select=2, Start=3.
+      const isMobileLayout = window.matchMedia('(max-width: 1024px)').matches;
+
+      const systemButtonTop = isMobileLayout ? 75 : 30;
       window.EJS_VirtualGamepadSettings = [
         {
           type: 'zone',
           location: 'left',
-          left: '25%',
-          right: '70%',
+          left: '57%',
+          right: '50%',
           top:'50%',
           joystickInput: false,
           inputValues: [4, 5, 6, 7]
@@ -163,7 +166,7 @@
           id: 'retrosite-select',
           location: 'center',
           left: -65,
-          top: 30,
+          top: systemButtonTop,
           fontSize: 12,
           block: true,
           input_value: 2
@@ -174,7 +177,7 @@
           id: 'retrosite-start',
           location: 'center',
           left: 15,
-          top: 30,
+          top: systemButtonTop,
           fontSize: 12,
           block: true,
           input_value: 3
