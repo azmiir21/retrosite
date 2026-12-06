@@ -107,10 +107,11 @@
       // Button input indexes: B=0, A=8, Select=2, Start=3.
       window.EJS_VirtualGamepadSettings = [
         {
-          type: 'dpad',
+          type: 'zone',
           location: 'left',
-          left: '5%',
-          right: '55%',
+          left: '25%',
+          right: '70%',
+          top:'50%',
           joystickInput: false,
           inputValues: [4, 5, 6, 7]
         },
@@ -156,12 +157,13 @@
           fontSize: 20,
           input_value: 11
         },
-           {
+        {
           type: 'button',
           text: 'SELECT',
           id: 'retrosite-select',
           location: 'center',
           left: -65,
+          top: 30,
           fontSize: 12,
           block: true,
           input_value: 2
@@ -172,11 +174,12 @@
           id: 'retrosite-start',
           location: 'center',
           left: 15,
+          top: 30,
           fontSize: 12,
           block: true,
           input_value: 3
         }
-        ];
+      ];
 
       // EmulatorJS reports when it has finished initializing.
       window.EJS_ready = function () {
