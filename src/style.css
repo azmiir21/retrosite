@@ -512,10 +512,22 @@ footer span:first-child { color: #b5f36b; letter-spacing: .15em; font-weight: 70
     justify-content: flex-start;
   }
 }
-@media (max-width: 768px){
+/* Retrosite mobile and tablet screen width */
+@media (max-width: 1024px) {
   #screen-frame {
-    width: calc(100%-10px);
-    margin-left: auto;
-    margin-right: auto;
+    width: calc(var(--screen-width, 78%) - 10px);
   }
 }
+
+@media (max-width: 760px) {
+  #screen-frame {
+    width: calc(min(var(--screen-width, 78%), 94%) - 10px);
+  }
+}
+
+@media (max-width: 420px) {
+  #screen-frame {
+    width: calc(94% - 10px);
+  }
+}
+
