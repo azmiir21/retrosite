@@ -62,14 +62,14 @@
     } else {
       // EmulatorJS main configuration
       window.EJS_player = '#game';
-      window.EJS_core = 'gba';
+      window.EJS_core = params.get('core') || 'gba';
       window.EJS_gameUrl = gameUrl;
       window.EJS_gameName = gameName;
 
       window.EJS_pathtodata =
         'https://cdn.emulatorjs.org/stable/data/';
 
-      window.EJS_controlScheme = 'gba';
+      
       window.EJS_startOnLoaded = false;
       window.EJS_noAutoFocus = false;
       window.EJS_volume = 0.7;
