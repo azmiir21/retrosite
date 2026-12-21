@@ -549,9 +549,11 @@ function setupLibraryControls() {
   el.consoleFilter?.addEventListener('change', renderLibraryView);
   el.sortGames?.addEventListener('change', renderLibraryView);
 }
+JavaScript
 // -----------------------------------------------------------------------------
 // Fullscreen and mobile orientation
 // -----------------------------------------------------------------------------
+
 function isPlayerFullscreen() {
   return Boolean(el.player?.classList.contains('is-fullscreen')) ||
     document.fullscreenElement === el.player ||
@@ -559,116 +561,350 @@ function isPlayerFullscreen() {
 }
 
 function requestLandscapeOrientation() {
-  // Supported browsers can lock orientation after a direct user action.
-  // iPhone Safari may reject this; the responsive layout remains the fallback.
   try {
-    const orientation = screen.orientation;
-    if (orientation && typeof orientation.lock === 'function') {
-      const lockResult = orientation.lock('landscape');
-      if (lockResult && typeof lockResult.catch === 'function') {
-        lockResult.catch(() => {});
-      }
+    if (screen.orientation?.lock) {
+      screen.orientation.lock('landscape').catch(() => {
+        // iPhone Safari may not allow orientation locking.
+      });
     }
   } catch (_) {
-    // Unsupported/blocked orientation locks are expected on some iOS versions.
+    // Continue with responsive rotation support.
   }
-}
-
-function setPlayerOverlay(active) {
-  if (!el.player) return;
-  el.player.classList.toggle('is-fullscreen', active);
-  document.documentElement.classList.toggle('player-overlay-open', active);
-  document.body.classList.toggle('player-overlay-open', active);
-  updateFullscreenButton();
 }
 
 function updateFullscreenButton() {
   if (!el.fullscreen) return;
+
   const active = isPlayerFullscreen();
+
   el.fullscreen.textContent = active ? 'Exit full screen' : 'Full screen';
-  el.fullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
-  el.fullscreen.setAttribute('aria-label', active ? 'Exit full screen player' : 'Open full screen player');
+  el.fullscreen.setAttribute('aria-pressed', String(active));
 }
 
-async function enterPlayerFullscreen({ fromUserGesture = false, forceOverlay = false } = {}) {
+function setPlayerOverlay(active) {
   if (!el.player) return;
-  if (isPlayerFullscreen()) return;
+
+  el.player.classList.toggle('is-fullscreen', active);
+  document.documentElement.classList.toggle('player-overlay-open', active);
+  document.body.classList.toggle('player-overlay-open', active);
+
+  updateFullscreenButton();
+}
+
+async function enterPlayerFullscreen({
+  fromUserGesture = false,
+  forceOverlay = false
+} = {}) {
+  if (!el.player || isPlayerFullscreen()) return;
 
   if (fromUserGesture) requestLandscapeOrientation();
 
-  // The standard Element Fullscreen API is not available for ordinary HTML
-  // elements in iPhone Safari. Use the CSS full-viewport player there.
-  const nativeFullscreenAvailable = !isIPhoneOrIPod() &&
+  const canUseNativeFullscreen =
+    !isIPhoneOrIPod() &&
     !forceOverlay &&
     Boolean(document.fullscreenEnabled) &&
     typeof el.player.requestFullscreen === 'function';
 
-  if (nativeFullscreenAvailable) {
+  if (canUseNativeFullscreen) {
     try {
-      const request = el.player.requestFullscreen({ navigationUI: 'hide' });
-      // Keep the orientation request in the same tap event where possible,
-      // then retry immediately after fullscreen has been granted.
-      if (fromUserGesture) {
-        requestLandscapeOrientation();
-        Promise.resolve(request).then(requestLandscapeOrientation).catch(() => {});
-      }
+      const request = el.player.requestFullscreen({
+        navigationUI: 'hide'
+      });
+
       await request;
       updateFullscreenButton();
       return;
     } catch (error) {
-      console.warn('Native fullscreen failed; using the responsive player overlay.', error);
+      console.warn('Native fullscreen unavailable:', error);
     }
   }
 
+  // iPhone Safari fallback.
   setPlayerOverlay(true);
-  if (fromUserGesture) requestLandscapeOrientation();
 }
 
 async function exitPlayerFullscreen() {
-  const nativeElement = document.fullscreenElement || document.webkitFullscreenElement;
+  const nativeElement =
+    document.fullscreenElement ||
+    document.webkitFullscreenElement;
+
   if (nativeElement === el.player) {
     try {
-      if (document.exitFullscreen) await document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      if (document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
     } catch (error) {
-      console.warn('Could not leave native fullscreen:', error);
+      console.warn('Could not exit native fullscreen:', error);
     }
   }
 
   setPlayerOverlay(false);
+
   try {
-    if (screen.orientation && typeof screen.orientation.unlock === 'function') {
-      screen.orientation.unlock();
-    }
+    screen.orientation?.unlock?.();
   } catch (_) {
-    // No-op on browsers without orientation unlock support.
+    // Not supported on every device.
   }
 }
 
-async function togglePlayerFullscreen({ fromUserGesture = true } = {}) {
-  if (isPlayerFullscreen()) await exitPlayerFullscreen();
-  else await enterPlayerFullscreen({ fromUserGesture });
+async function togglePlayerFullscreen() {
+  if (isPlayerFullscreen()) {
+    await exitPlayerFullscreen();
+  } else {
+    await enterPlayerFullscreen({
+      fromUserGesture: true,
+      forceOverlay: isIPhoneOrIPod()
+    });
+  }
 }
 
 function setupFullscreen() {
   el.fullscreen?.addEventListener('click', () => {
-    void togglePlayerFullscreen({ fromUserGesture: true });
+    void togglePlayerFullscreen();
   });
 
   document.addEventListener('fullscreenchange', updateFullscreenButton);
   document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isPlayerFullscreen()) void exitPlayerFullscreen();
+    if (event.key === 'Escape' && isPlayerFullscreen()) {
+      void exitPlayerFullscreen();
+    }
   });
 }
 
 // -----------------------------------------------------------------------------
-// Play a saved game
+// Virtual PSP controls
 // -----------------------------------------------------------------------------
+
+function sendVirtualKey(key, pressed) {
+  if (!emulatorFrame?.contentWindow) return;
+
+  try {
+    emulatorFrame.contentWindow.postMessage({
+      type: 'RETROSITE_VIRTUAL_KEY',
+      key,
+      pressed: Boolean(pressed)
+    }, location.origin);
+  } catch (error) {
+    console.warn('Could not send virtual control:', error);
+  }
+}
+
+function pressKey(key) {
+  if (!key || pressedKeys.has(key)) return;
+
+  pressedKeys.add(key);
+  sendVirtualKey(key, true);
+}
+
+function releaseKey(key) {
+  if (!key || !pressedKeys.has(key)) return;
+
+  pressedKeys.delete(key);
+  sendVirtualKey(key, false);
+}
+
+function releaseAllVirtualKeys() {
+  [...pressedKeys].forEach(releaseKey);
+  joystickKeys.clear();
+
+  el.joystick?.classList.remove('is-active');
+
+  if (el.joystickKnob) {
+    el.joystickKnob.style.transform = 'translate(-50%, -50%)';
+  }
+}
+
+function setupActionButtons() {
+  const buttons = document.querySelectorAll(
+    '#device-controls .device-button[data-key], .shoulder-controls .device-button[data-key]'
+  );
+
+  buttons.forEach(button => {
+    const key = button.dataset.key;
+
+    if (!key) return;
+
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault();
+
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch (_) {
+        // Pointer capture is not available in every browser.
+      }
+
+      button.classList.add('is-pressed');
+      pressKey(key);
+    });
+
+    const release = event => {
+      if (event) event.preventDefault();
+
+      button.classList.remove('is-pressed');
+      releaseKey(key);
+    };
+
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointercancel', release);
+    button.addEventListener('lostpointercapture', release);
+    button.addEventListener('contextmenu', event => event.preventDefault());
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Virtual joystick
+// -----------------------------------------------------------------------------
+
+function updateJoystickKeys(nextKeys) {
+  nextKeys.forEach(key => {
+    if (!joystickKeys.has(key)) {
+      pressKey(key);
+    }
+  });
+
+  joystickKeys.forEach(key => {
+    if (!nextKeys.has(key)) {
+      releaseKey(key);
+    }
+  });
+
+  joystickKeys.clear();
+  nextKeys.forEach(key => joystickKeys.add(key));
+}
+
+function moveJoystick(event) {
+  if (!el.joystick || !el.joystickKnob) return;
+
+  const rect = el.joystick.getBoundingClientRect();
+
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+
+  let dx = event.clientX - centerX;
+  let dy = event.clientY - centerY;
+
+  const maxDistance = Math.max(1, rect.width * 0.27);
+  const distance = Math.hypot(dx, dy);
+
+  if (distance > maxDistance) {
+    const scale = maxDistance / distance;
+    dx *= scale;
+    dy *= scale;
+  }
+
+  el.joystickKnob.style.transform =
+    `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+
+  const normalizedX = dx / maxDistance;
+  const normalizedY = dy / maxDistance;
+
+  const nextKeys = new Set();
+  const threshold = 0.32;
+
+  if (normalizedY < -threshold) nextKeys.add('ArrowUp');
+  if (normalizedY > threshold) nextKeys.add('ArrowDown');
+  if (normalizedX < -threshold) nextKeys.add('ArrowLeft');
+  if (normalizedX > threshold) nextKeys.add('ArrowRight');
+
+  el.joystick.classList.toggle('is-active', nextKeys.size > 0);
+
+  updateJoystickKeys(nextKeys);
+}
+
+function resetJoystick() {
+  updateJoystickKeys(new Set());
+
+  el.joystick?.classList.remove('is-active');
+
+  if (el.joystickKnob) {
+    el.joystickKnob.style.transform = 'translate(-50%, -50%)';
+  }
+}
+
+function setupJoystick() {
+  if (!el.joystick) return;
+
+  el.joystick.style.touchAction = 'none';
+
+  el.joystick.addEventListener('pointerdown', event => {
+    event.preventDefault();
+
+    try {
+      el.joystick.setPointerCapture(event.pointerId);
+    } catch (_) {
+      // Continue without pointer capture if unavailable.
+    }
+
+    moveJoystick(event);
+  });
+
+  el.joystick.addEventListener('pointermove', event => {
+    if (!event.buttons && event.pointerType === 'mouse') return;
+    if (!el.joystick.hasPointerCapture?.(event.pointerId)) return;
+
+    event.preventDefault();
+    moveJoystick(event);
+  });
+
+  el.joystick.addEventListener('pointerup', event => {
+    event.preventDefault();
+    resetJoystick();
+  });
+
+  el.joystick.addEventListener('pointercancel', resetJoystick);
+  el.joystick.addEventListener('lostpointercapture', resetJoystick);
+
+  // Keyboard accessibility for the joystick.
+  el.joystick.addEventListener('keydown', event => {
+    const keyMap = {
+      ArrowUp: 'ArrowUp',
+      ArrowDown: 'ArrowDown',
+      ArrowLeft: 'ArrowLeft',
+      ArrowRight: 'ArrowRight'
+    };
+
+    const key = keyMap[event.key];
+
+    if (key) {
+      event.preventDefault();
+      pressKey(key);
+    }
+  });
+
+  el.joystick.addEventListener('keyup', event => {
+    if (event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      releaseKey(event.key);
+    }
+  });
+}
+
+function setupVirtualControls() {
+  setupActionButtons();
+  setupJoystick();
+
+  window.addEventListener('blur', releaseAllVirtualKeys);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAllVirtualKeys();
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Play saved games
+// -----------------------------------------------------------------------------
+
 async function playLibraryGame(id) {
   try {
     const record = await getGameById(id);
-    if (!record) throw new Error('This game is no longer in your library.');
+
+    if (!record) {
+      throw new Error('This game is no longer in your library.');
+    }
 
     const file = makeNamedFile(
       record.blob,
@@ -677,7 +913,11 @@ async function playLibraryGame(id) {
     );
 
     await loadRom(file, record.name);
-    el.player?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    el.player?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    });
   } catch (error) {
     console.error(error);
     status('Could not open game');
@@ -686,9 +926,17 @@ async function playLibraryGame(id) {
 }
 
 // -----------------------------------------------------------------------------
-// Connect EmulatorJS
+// Emulator iframe
 // -----------------------------------------------------------------------------
+
 function connectEmulator(gameFile, displayName) {
+  if (!el.stage) {
+    throw new Error('The emulator screen could not be found.');
+  }
+
+  // Release previous emulator and object URL.
+  releaseAllVirtualKeys();
+
   emulatorFrame?.remove();
   emulatorFrame = null;
 
@@ -698,69 +946,104 @@ function connectEmulator(gameFile, displayName) {
   }
 
   romObjectUrl = URL.createObjectURL(gameFile);
+
   const frame = document.createElement('iframe');
+
   frame.className = 'emulator-frame';
   frame.title = `Retrosite emulator: ${displayName}`;
   frame.allow = 'autoplay; fullscreen; gamepad; clipboard-read; clipboard-write';
+
   frame.setAttribute('allowfullscreen', '');
   frame.setAttribute('webkitallowfullscreen', '');
   frame.setAttribute('mozallowfullscreen', '');
   frame.setAttribute('playsinline', '');
   frame.setAttribute('scrolling', 'no');
+
   frame.tabIndex = 0;
 
   const params = new URLSearchParams();
+
   params.set('game', romObjectUrl);
   params.set('name', displayName);
+
   emulatorFrame = frame;
 
   frame.addEventListener('load', () => {
-    status('Emulator page loaded');
-    try { frame.contentWindow?.focus(); } catch (_) { /* Safari may block iframe focus. */ }
+    try {
+      frame.contentWindow?.focus();
+    } catch (_) {
+      // Safari can restrict iframe focus.
+    }
   }, { once: true });
 
-  el.stage?.replaceChildren(frame);
-  frame.src = `${import.meta.env.BASE_URL}emulator.html?${params.toString()}`;
-  if (el.placeholder) el.placeholder.hidden = true;
+  el.stage.replaceChildren(frame);
+
+  const base = import.meta.env.BASE_URL || '/';
+
+  frame.src = `${base}emulator.html?${params.toString()}`;
+
+  if (el.placeholder) {
+    el.placeholder.hidden = true;
+  }
 }
 
-async function loadRom(file, displayName = getDisplayName(file?.name)) {
+// -----------------------------------------------------------------------------
+// Load ROM
+// -----------------------------------------------------------------------------
+
+async function loadRom(
+  file,
+  displayName = getDisplayName(file?.name)
+) {
   if (!file) return;
+
   if (!SUPPORTED_FILE_EXTENSION.test(file.name || '')) {
     status('Unsupported file');
-    message('Please choose a .gba ROM or a ZIP containing one GBA ROM.', true);
+    message('Select a GBA ROM or a ZIP containing one GBA ROM.', true);
     return;
   }
 
   const currentSequence = ++loadSequence;
+
   selectedGameName = displayName || getDisplayName(file.name);
+
   status('Preparing game...');
   message('Checking game file...');
 
   try {
     await validateGameFile(file);
+
     const gameFile = await extractGame(file);
+
     if (currentSequence !== loadSequence) return;
 
     connectEmulator(gameFile, selectedGameName);
+
     status('Loading emulator...');
-    message('Game loaded. It will stay paused until you tap Start Game inside the emulator.');
+    message('Emulator loading. Tap Start Game inside the emulator when ready.');
   } catch (error) {
-    console.error(error);
+    console.error('ROM loading error:', error);
+
     if (currentSequence !== loadSequence) return;
+
     status('Game loading failed');
     message(error.message || 'Unable to load this game.', true);
   }
 }
 
 // -----------------------------------------------------------------------------
-// Direct ROM picker and drag/drop
+// Direct ROM selection and drag/drop
 // -----------------------------------------------------------------------------
+
 function setupRomPicker() {
   el.rom?.addEventListener('change', event => {
     const file = event.target.files?.[0];
-    if (file) void loadRom(file);
-    // Safari needs the value cleared so the same file can be picked again.
+
+    if (file) {
+      void loadRom(file);
+    }
+
+    // Allows selecting the same ROM again in Safari.
     event.target.value = '';
   });
 
@@ -768,30 +1051,59 @@ function setupRomPicker() {
     event.preventDefault();
     el.screen.classList.add('drag-over');
   });
-  el.screen?.addEventListener('dragleave', () => el.screen.classList.remove('drag-over'));
+
+  el.screen?.addEventListener('dragleave', () => {
+    el.screen.classList.remove('drag-over');
+  });
+
   el.screen?.addEventListener('drop', event => {
     event.preventDefault();
+
     el.screen.classList.remove('drag-over');
+
     const file = event.dataTransfer?.files?.[0];
-    if (file) void loadRom(file);
+
+    if (file) {
+      void loadRom(file);
+    }
   });
 }
 
 // -----------------------------------------------------------------------------
-// Player appearance settings
+// Player appearance customization
 // -----------------------------------------------------------------------------
+
 function readSavedSettings() {
   try {
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    const stored = JSON.parse(
+      localStorage.getItem(SETTINGS_KEY) || '{}'
+    );
+
     return {
-      ...DEFAULTS,
-      ...stored,
-      backgroundColor: /^#[0-9a-f]{6}$/i.test(stored.backgroundColor || '') ? stored.backgroundColor : DEFAULTS.backgroundColor,
-      buttonColor: /^#[0-9a-f]{6}$/i.test(stored.buttonColor || '') ? stored.buttonColor : DEFAULTS.buttonColor,
-      joystickColor: /^#[0-9a-f]{6}$/i.test(stored.joystickColor || '') ? stored.joystickColor : DEFAULTS.joystickColor,
-      screenWidth: Number.isFinite(Number(stored.screenWidth)) ? clamp(Number(stored.screenWidth), 45, 100) : DEFAULTS.screenWidth,
-      buttonSize: Number.isFinite(Number(stored.buttonSize)) ? clamp(Number(stored.buttonSize), 42, 88) : DEFAULTS.buttonSize,
-      buttonOpacity: Number.isFinite(Number(stored.buttonOpacity)) ? clamp(Number(stored.buttonOpacity), 0.25, 1) : DEFAULTS.buttonOpacity,
+      backgroundColor: /^#[0-9a-f]{6}$/i.test(stored.backgroundColor || '')
+        ? stored.backgroundColor
+        : DEFAULTS.backgroundColor,
+
+      screenWidth: Number.isFinite(Number(stored.screenWidth))
+        ? clamp(Number(stored.screenWidth), 45, 100)
+        : DEFAULTS.screenWidth,
+
+      buttonSize: Number.isFinite(Number(stored.buttonSize))
+        ? clamp(Number(stored.buttonSize), 42, 88)
+        : DEFAULTS.buttonSize,
+
+      buttonOpacity: Number.isFinite(Number(stored.buttonOpacity))
+        ? clamp(Number(stored.buttonOpacity), 0.25, 1)
+        : DEFAULTS.buttonOpacity,
+
+      buttonColor: /^#[0-9a-f]{6}$/i.test(stored.buttonColor || '')
+        ? stored.buttonColor
+        : DEFAULTS.buttonColor,
+
+      joystickColor: /^#[0-9a-f]{6}$/i.test(stored.joystickColor || '')
+        ? stored.joystickColor
+        : DEFAULTS.joystickColor,
+
       hideControls: Boolean(stored.hideControls),
       overlayControls: Boolean(stored.overlayControls)
     };
@@ -803,51 +1115,83 @@ function readSavedSettings() {
 function readSettings() {
   return {
     backgroundColor: el.backgroundColor?.value || DEFAULTS.backgroundColor,
-    screenWidth: clamp(Number(el.screenWidth?.value ?? DEFAULTS.screenWidth), 45, 100),
-    buttonSize: clamp(Number(el.buttonSize?.value ?? DEFAULTS.buttonSize), 42, 88),
-    buttonOpacity: clamp(Number(el.buttonOpacity?.value ?? DEFAULTS.buttonOpacity), 0.25, 1),
+
+    screenWidth: clamp(
+      Number(el.screenWidth?.value ?? DEFAULTS.screenWidth),
+      45,
+      100
+    ),
+
+    buttonSize: clamp(
+      Number(el.buttonSize?.value ?? DEFAULTS.buttonSize),
+      42,
+      88
+    ),
+
+    buttonOpacity: clamp(
+      Number(el.buttonOpacity?.value ?? DEFAULTS.buttonOpacity),
+      0.25,
+      1
+    ),
+
     buttonColor: el.buttonColor?.value || DEFAULTS.buttonColor,
     joystickColor: el.joystickColor?.value || DEFAULTS.joystickColor,
+
     hideControls: Boolean(el.hideControls?.checked),
     overlayControls: Boolean(el.overlayControls?.checked)
   };
 }
 
 function applySettings(settings = DEFAULTS) {
-  const safeSettings = {
-    backgroundColor: /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '') ? settings.backgroundColor : DEFAULTS.backgroundColor,
+  const safe = {
+    backgroundColor: /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '')
+      ? settings.backgroundColor
+      : DEFAULTS.backgroundColor,
+
     screenWidth: clamp(Number(settings.screenWidth ?? DEFAULTS.screenWidth), 45, 100),
     buttonSize: clamp(Number(settings.buttonSize ?? DEFAULTS.buttonSize), 42, 88),
     buttonOpacity: clamp(Number(settings.buttonOpacity ?? DEFAULTS.buttonOpacity), 0.25, 1),
-    buttonColor: /^#[0-9a-f]{6}$/i.test(settings.buttonColor || '') ? settings.buttonColor : DEFAULTS.buttonColor,
-    joystickColor: /^#[0-9a-f]{6}$/i.test(settings.joystickColor || '') ? settings.joystickColor : DEFAULTS.joystickColor,
+
+    buttonColor: /^#[0-9a-f]{6}$/i.test(settings.buttonColor || '')
+      ? settings.buttonColor
+      : DEFAULTS.buttonColor,
+
+    joystickColor: /^#[0-9a-f]{6}$/i.test(settings.joystickColor || '')
+      ? settings.joystickColor
+      : DEFAULTS.joystickColor,
+
     hideControls: Boolean(settings.hideControls),
     overlayControls: Boolean(settings.overlayControls)
   };
 
   const root = document.documentElement;
-  root.style.setProperty('--handheld-color', safeSettings.backgroundColor);
-  root.style.setProperty('--screen-width', `${safeSettings.screenWidth}%`);
-  root.style.setProperty('--control-size', `${safeSettings.buttonSize}px`);
-  root.style.setProperty('--control-opacity', String(safeSettings.buttonOpacity));
-  root.style.setProperty('--control-color', safeSettings.buttonColor);
-  root.style.setProperty('--joystick-color', safeSettings.joystickColor);
-  el.handheld?.classList.toggle('hide-controls', safeSettings.hideControls);
-  el.handheld?.classList.toggle('overlay-controls', safeSettings.overlayControls);
 
-  if (el.backgroundColor) el.backgroundColor.value = safeSettings.backgroundColor;
-  if (el.screenWidth) el.screenWidth.value = String(safeSettings.screenWidth);
-  if (el.buttonSize) el.buttonSize.value = String(safeSettings.buttonSize);
-  if (el.buttonOpacity) el.buttonOpacity.value = String(safeSettings.buttonOpacity);
-  if (el.buttonColor) el.buttonColor.value = safeSettings.buttonColor;
-  if (el.joystickColor) el.joystickColor.value = safeSettings.joystickColor;
-  if (el.hideControls) el.hideControls.checked = safeSettings.hideControls;
-  if (el.overlayControls) el.overlayControls.checked = safeSettings.overlayControls;
+  root.style.setProperty('--handheld-color', safe.backgroundColor);
+  root.style.setProperty('--screen-width', `${safe.screenWidth}%`);
+  root.style.setProperty('--control-size', `${safe.buttonSize}px`);
+  root.style.setProperty('--control-opacity', String(safe.buttonOpacity));
+  root.style.setProperty('--control-color', safe.buttonColor);
+  root.style.setProperty('--joystick-color', safe.joystickColor);
+
+  el.handheld?.classList.toggle('hide-controls', safe.hideControls);
+  el.handheld?.classList.toggle('overlay-controls', safe.overlayControls);
+
+  if (el.backgroundColor) el.backgroundColor.value = safe.backgroundColor;
+  if (el.screenWidth) el.screenWidth.value = String(safe.screenWidth);
+  if (el.buttonSize) el.buttonSize.value = String(safe.buttonSize);
+  if (el.buttonOpacity) el.buttonOpacity.value = String(safe.buttonOpacity);
+  if (el.buttonColor) el.buttonColor.value = safe.buttonColor;
+  if (el.joystickColor) el.joystickColor.value = safe.joystickColor;
+  if (el.hideControls) el.hideControls.checked = safe.hideControls;
+  if (el.overlayControls) el.overlayControls.checked = safe.overlayControls;
 }
 
 function saveSettings() {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettings()));
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify(readSettings())
+    );
   } catch (error) {
     console.warn('Could not save appearance settings:', error);
     message('The browser could not save appearance settings.', true);
@@ -856,8 +1200,23 @@ function saveSettings() {
 
 function setupSettings() {
   applySettings(readSavedSettings());
-  [el.backgroundColor, el.screenWidth, el.buttonSize, el.buttonOpacity, el.buttonColor, el.joystickColor, el.hideControls, el.overlayControls].filter(Boolean).forEach(control => {
-    const eventName = control.type === 'checkbox' ? 'change' : 'input';
+
+  const controls = [
+    el.backgroundColor,
+    el.screenWidth,
+    el.buttonSize,
+    el.buttonOpacity,
+    el.buttonColor,
+    el.joystickColor,
+    el.hideControls,
+    el.overlayControls
+  ].filter(Boolean);
+
+  controls.forEach(control => {
+    const eventName = control.type === 'checkbox'
+      ? 'change'
+      : 'input';
+
     control.addEventListener(eventName, () => {
       applySettings(readSettings());
       saveSettings();
@@ -867,6 +1226,68 @@ function setupSettings() {
   el.reset?.addEventListener('click', () => {
     applySettings(DEFAULTS);
     saveSettings();
-    message('Appearance settings restored.');
+    message('Appearance and controls restored to defaults.');
   });
 }
+
+// -----------------------------------------------------------------------------
+// Emulator communication
+// -----------------------------------------------------------------------------
+
+function setupEmulatorMessages() {
+  window.addEventListener('message', event => {
+    // Only accept messages from our own emulator iframe.
+    if (event.origin !== location.origin) return;
+    if (event.source !== emulatorFrame?.contentWindow) return;
+
+    const data = event.data;
+
+    if (!data || typeof data.type !== 'string') return;
+
+    switch (data.type) {
+      case 'RETROSITE_EMULATOR_READY':
+        // Important: do not auto-fullscreen or auto-start.
+        status('Emulator ready');
+        message('Ready. Use the emulator menu and tap Start Game when you want to play.');
+        break;
+
+      case 'RETROSITE_GAME_STARTED':
+        status(`Playing: ${selectedGameName}`);
+        message('');
+        break;
+
+      case 'RETROSITE_EMULATOR_ERROR':
+        status('Emulator error');
+        message(data.message || 'The emulator could not start.', true);
+        break;
+
+      case 'RETROSITE_FULLSCREEN_REQUEST':
+        void enterPlayerFullscreen({
+          fromUserGesture: true,
+          forceOverlay: isIPhoneOrIPod()
+        });
+        break;
+
+      case 'RETROSITE_FULLSCREEN_EXIT':
+        void exitPlayerFullscreen();
+        break;
+
+      default:
+        break;
+    }
+  });
+}
+
+// -----------------------------------------------------------------------------
+// App initialization
+// -----------------------------------------------------------------------------
+
+async function initialize() {
+  // Set up all page events before opening IndexedDB.
+  // This ensures the direct ROM picker still works if storage fails.
+  setupSettings();
+  setupRomPicker();
+  setupLibraryUpload();
+  setupLibraryControls();
+  setupFullscreen();
+  set
