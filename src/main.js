@@ -1436,3 +1436,28 @@ if (document.readyState === 'loading') {
 } else {
   void initialize();
 }
+// Start Retrosite
+async function initializeRetrosite() {
+  // Activate page controls
+  setupLibraryControls();
+  setupLibraryUpload();
+  setupRomPicker();
+  setupFullscreen();
+  setupSettings();
+
+  // Open the local game library
+  try {
+    await openGameDatabase();
+    await renderLibrary();
+    status('Waiting for a ROM');
+  } catch (error) {
+    console.error('Retrosite initialization failed:', error);
+    status('Library unavailable');
+    message(
+      error.message || 'Could not initialize the game library.',
+      true
+    );
+  }
+}
+
+void initializeRetrosite();
