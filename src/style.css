@@ -470,3 +470,211 @@ footer span:first-child { color: #ffffff; letter-spacing: .15em; font-weight: 70
     max-height: calc(100vh - 16px) !important;
   }
 }
+
+/* Restored Retrosite handheld controls: left joystick, right A/B, shoulders, Start/Select. */
+:root { --joystick-color: #d8e0f0; }
+.handheld {
+  min-height: 440px;
+  padding: 64px 8px 76px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#screen-frame {
+  width: min(var(--screen-width, 78%), calc(100% - 156px));
+  max-width: 900px;
+  margin: 0 auto;
+  flex-shrink: 1;
+}
+.device-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.left-control-area,
+.right-control-area,
+.system-control-area,
+.shoulder-controls {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.left-control-area {
+  left: 8px;
+  top: 50%;
+  width: 76px;
+  height: 100px;
+  transform: translateY(-50%);
+}
+.right-control-area {
+  right: 8px;
+  top: 50%;
+  width: 76px;
+  height: 142px;
+  transform: translateY(-50%);
+}
+.system-control-area {
+  left: 50%;
+  bottom: 12px;
+  gap: 12px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.shoulder-controls {
+  top: 10px;
+  z-index: 6;
+}
+.shoulder-left { left: 10px; }
+.shoulder-right { right: 10px; }
+.device-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid var(--control-color);
+  border-radius: 50%;
+  color: var(--control-color);
+  background: rgba(5, 8, 15, .84);
+  box-shadow: 0 3px 9px rgba(0,0,0,.42), inset 0 1px 2px rgba(255,255,255,.14);
+  opacity: var(--control-opacity);
+  font-family: 'DM Mono', monospace;
+  font-weight: 700;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none !important;
+  -webkit-tap-highlight-color: transparent;
+  pointer-events: auto;
+  padding: 0;
+}
+.device-button:active,
+.device-button.is-pressed {
+  background: rgba(229, 255, 0, .34);
+  color: #fff;
+  transform: scale(.94);
+}
+.action-button {
+  position: absolute;
+  width: min(var(--control-size), 58px);
+  height: min(var(--control-size), 58px);
+  font-size: 17px;
+}
+.button-a { top: 7px; right: 0; }
+.button-b { bottom: 7px; left: 0; }
+.shoulder-button {
+  width: 62px;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.system-button {
+  min-width: 68px;
+  height: 27px;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+.virtual-joystick {
+  position: relative;
+  width: min(76px, calc(var(--control-size) * 1.35));
+  height: min(76px, calc(var(--control-size) * 1.35));
+  border: 2px solid var(--joystick-color);
+  border-radius: 50%;
+  background: rgba(5, 8, 15, .48);
+  box-shadow: inset 0 0 0 8px rgba(255,255,255,.035), 0 3px 10px rgba(0,0,0,.36);
+  opacity: var(--control-opacity);
+  touch-action: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  pointer-events: auto;
+}
+.joystick-ring {
+  position: absolute;
+  inset: 22%;
+  border: 1px solid rgba(255,255,255,.32);
+  border-radius: 50%;
+}
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 43%;
+  height: 43%;
+  border: 2px solid var(--joystick-color);
+  border-radius: 50%;
+  background: rgba(30, 39, 58, .96);
+  box-shadow: 0 2px 7px rgba(0,0,0,.55), inset 0 1px 3px rgba(255,255,255,.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.virtual-joystick.is-active { background: rgba(255,255,255,.13); }
+.handheld.hide-controls .device-controls,
+.handheld.hide-controls .shoulder-controls { display: none !important; }
+.handheld.overlay-controls .left-control-area { left: max(8px, calc(50% - 220px)); }
+.handheld.overlay-controls .right-control-area { right: max(8px, calc(50% - 220px)); }
+.handheld.overlay-controls .system-control-area { bottom: 12px; }
+
+@media (max-width: 760px) {
+  .handheld {
+    min-height: 390px;
+    padding: 58px 5px 70px;
+    border-radius: 18px;
+  }
+  #screen-frame {
+    width: min(var(--screen-width, 78%), calc(100% - 142px));
+    border-width: 5px;
+  }
+  .left-control-area { left: 4px; width: 68px; }
+  .right-control-area { right: 4px; width: 68px; height: 128px; }
+  .virtual-joystick {
+    width: min(66px, calc(var(--control-size) * 1.2));
+    height: min(66px, calc(var(--control-size) * 1.2));
+  }
+  .action-button {
+    width: min(52px, var(--control-size));
+    height: min(52px, var(--control-size));
+  }
+  .shoulder-controls { top: 8px; }
+  .shoulder-left { left: 7px; }
+  .shoulder-right { right: 7px; }
+  .shoulder-button { width: 54px; height: 25px; }
+  .system-control-area { bottom: 9px; gap: 9px; }
+  .system-button { min-width: 64px; height: 26px; }
+}
+
+/* On the full-viewport player, keep the control gutters and all controls visible. */
+.player-section.is-fullscreen .handheld,
+.player-section:fullscreen .handheld,
+.player-section:-webkit-full-screen .handheld {
+  position: relative !important;
+  display: grid !important;
+  place-items: center !important;
+  padding: 58px 5px 70px !important;
+}
+.player-section.is-fullscreen #screen-frame,
+.player-section:fullscreen #screen-frame,
+.player-section:-webkit-full-screen #screen-frame {
+  width: min(calc(100% - 142px), calc((100dvh - 150px) * 1.5)) !important;
+  max-width: 100% !important;
+  max-height: calc(100dvh - 150px) !important;
+  flex-shrink: 1 !important;
+}
+.player-section.is-fullscreen .device-controls,
+.player-section:fullscreen .device-controls,
+.player-section:-webkit-full-screen .device-controls,
+.player-section.is-fullscreen .shoulder-controls,
+.player-section:fullscreen .shoulder-controls,
+.player-section:-webkit-full-screen .shoulder-controls { display: flex; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .handheld { min-height: 310px; padding-top: 44px; padding-bottom: 60px; }
+  .shoulder-controls { top: 5px; }
+  .system-control-area { bottom: 6px; }
+  .left-control-area, .right-control-area { top: 52%; }
+}
