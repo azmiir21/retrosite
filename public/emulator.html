@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -25,6 +26,73 @@
       position: relative;
       touch-action: none;
       outline: none;
+    }
+
+    /* =====================================
+       EMULATORJS MENU VERTICAL SCROLLING
+    ===================================== */
+
+    #game .ejs_settings_parent {
+      max-height: calc(100vh - 16px) !important;
+      max-height: calc(100dvh - 16px) !important;
+
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+
+      overscroll-behavior: contain !important;
+      -webkit-overflow-scrolling: touch !important;
+
+      scrollbar-width: thin !important;
+      touch-action: pan-y !important;
+    }
+
+    #game .ejs_settings_transition,
+    #game .ejs_setting_menu {
+      max-height: calc(100vh - 72px) !important;
+      max-height: calc(100dvh - 72px) !important;
+
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+
+      overscroll-behavior: contain !important;
+      -webkit-overflow-scrolling: touch !important;
+
+      scrollbar-width: thin !important;
+      touch-action: pan-y !important;
+    }
+
+    #game .ejs_settings_main_bar {
+      max-height: calc(100vh - 72px) !important;
+      max-height: calc(100dvh - 72px) !important;
+
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+
+      -webkit-overflow-scrolling: touch !important;
+      touch-action: pan-y !important;
+    }
+
+    /* Visible scrollbar for Android, Chrome and Edge */
+    #game .ejs_settings_parent::-webkit-scrollbar,
+    #game .ejs_settings_transition::-webkit-scrollbar,
+    #game .ejs_setting_menu::-webkit-scrollbar,
+    #game .ejs_settings_main_bar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    #game .ejs_settings_parent::-webkit-scrollbar-thumb,
+    #game .ejs_settings_transition::-webkit-scrollbar-thumb,
+    #game .ejs_setting_menu::-webkit-scrollbar-thumb,
+    #game .ejs_settings_main_bar::-webkit-scrollbar-thumb {
+      background: #8994aa;
+      border-radius: 10px;
+    }
+
+    #game .ejs_settings_parent::-webkit-scrollbar-track,
+    #game .ejs_settings_transition::-webkit-scrollbar-track,
+    #game .ejs_setting_menu::-webkit-scrollbar-track,
+    #game .ejs_settings_main_bar::-webkit-scrollbar-track {
+      background: #171d2c;
     }
   </style>
 </head>
@@ -57,9 +125,165 @@
       }
     }
 
+    /* =====================================
+       EMULATORJS MENU SCROLL FIX
+    ===================================== */
+
+    const menuSelectors = [
+      '.ejs_settings_parent',
+      '.ejs_settings_transition',
+      '.ejs_setting_menu',
+      '.ejs_settings_main_bar'
+    ];
+
+    function setImportantStyle(element, property, value) {
+      if (
+        element.style.getPropertyValue(property) !== value ||
+        element.style.getPropertyPriority(property) !== 'important'
+      ) {
+        element.style.setProperty(property, value, 'important');
+      }
+    }
+
+    function applyMenuScrolling(root = gameElement) {
+      if (!(root instanceof Element)) return;
+
+      menuSelectors.forEach(selector => {
+        const elements = [];
+
+        if (root.matches(selector)) {
+          elements.push(root);
+        }
+
+        elements.push(...root.querySelectorAll(selector));
+
+        elements.forEach(element => {
+          setImportantStyle(
+            element,
+            'overflow-y',
+            'auto'
+          );
+
+          setImportantStyle(
+            element,
+            'overflow-x',
+            'hidden'
+          );
+
+          setImportantStyle(
+            element,
+            'overscroll-behavior',
+            'contain'
+          );
+
+          setImportantStyle(
+            element,
+            '-webkit-overflow-scrolling',
+            'touch'
+          );
+
+          setImportantStyle(
+            element,
+            'touch-action',
+            'pan-y'
+          );
+
+          if (element.matches('.ejs_settings_parent')) {
+            setImportantStyle(
+              element,
+              'max-height',
+              'calc(100dvh - 16px)'
+            );
+          } else {
+            setImportantStyle(
+              element,
+              'max-height',
+              'calc(100dvh - 72px)'
+            );
+          }
+        });
+      });
+    }
+
+    function updateGameTouchAction() {
+      const menu = gameElement.querySelector(
+        '.ejs_settings_parent'
+      );
+
+      let menuIsOpen = false;
+
+      if (menu) {
+        const styles = getComputedStyle(menu);
+        const rect = menu.getBoundingClientRect();
+
+        menuIsOpen =
+          styles.display !== 'none' &&
+          styles.visibility !== 'hidden' &&
+          styles.pointerEvents !== 'none' &&
+          Number(styles.opacity) > 0.01 &&
+          rect.width > 0 &&
+          rect.height > 0;
+      }
+
+      gameElement.style.setProperty(
+        'touch-action',
+        menuIsOpen ? 'pan-y' : 'none',
+        'important'
+      );
+    }
+
+    let menuUpdateFrame = null;
+
+    function scheduleMenuUpdate() {
+      if (menuUpdateFrame !== null) {
+        cancelAnimationFrame(menuUpdateFrame);
+      }
+
+      menuUpdateFrame = requestAnimationFrame(() => {
+        menuUpdateFrame = requestAnimationFrame(() => {
+          applyMenuScrolling();
+          updateGameTouchAction();
+          menuUpdateFrame = null;
+        });
+      });
+    }
+
+    // Observe EmulatorJS elements created after the player loads.
+    const menuObserver = new MutationObserver(() => {
+      scheduleMenuUpdate();
+    });
+
+    menuObserver.observe(gameElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        'class',
+        'style',
+        'aria-hidden'
+      ]
+    });
+
+    // Recheck whenever the user opens or closes a menu.
+    document.addEventListener(
+      'click',
+      scheduleMenuUpdate
+    );
+
+    document.addEventListener(
+      'pointerup',
+      scheduleMenuUpdate
+    );
+
+    // Initial setup.
+    applyMenuScrolling();
+    updateGameTouchAction();
+
     if (!gameUrl) {
-      document.body.textContent = 'No game file was provided.';
+      document.body.textContent =
+        'No game file was provided.';
     } else {
+
       // EmulatorJS main configuration
       window.EJS_player = '#game';
       window.EJS_core = params.get('core') || 'gba';
@@ -69,13 +293,12 @@
       window.EJS_pathtodata =
         'https://cdn.emulatorjs.org/stable/data/';
 
-      
       window.EJS_startOnLoaded = false;
       window.EJS_noAutoFocus = false;
       window.EJS_volume = 0.7;
       window.EJS_backgroundColor = '#080b12';
 
-      // Documented EmulatorJS keyboard/controller mapping.
+      // Keyboard/controller mapping.
       window.EJS_defaultControls = {
         0: {
           0: { value: 'x', value2: 'BUTTON_2' },
@@ -93,7 +316,6 @@
 
           10: { value: 'q', value2: 'LEFT_TOP_SHOULDER' },
           11: { value: 'e', value2: 'RIGHT_TOP_SHOULDER' },
-
           12: { value: 'tab', value2: 'LEFT_BOTTOM_SHOULDER' },
           13: { value: 'r', value2: 'RIGHT_BOTTOM_SHOULDER' }
         },
@@ -105,16 +327,18 @@
 
       // EmulatorJS native touchscreen controller.
       // Button input indexes: B=0, A=8, Select=2, Start=3.
-      const isMobileLayout = window.matchMedia('(max-width: 1024px)').matches;
+      const isMobileLayout =
+        window.matchMedia('(max-width: 1024px)').matches;
 
       const systemButtonTop = isMobileLayout ? 75 : 30;
+
       window.EJS_VirtualGamepadSettings = [
         {
           type: 'zone',
           location: 'left',
           left: '52%',
           right: '50%',
-          top:'60%',
+          top: '60%',
           joystickInput: false,
           color: '#dfe1ea',
           inputValues: [4, 5, 6, 7]
@@ -187,38 +411,49 @@
 
       // EmulatorJS reports when it has finished initializing.
       window.EJS_ready = function () {
+        applyMenuScrolling();
+        updateGameTouchAction();
+
         notifyParent('RETROSITE_EMULATOR_READY');
       };
 
       // Restore focus when the actual game starts.
       window.EJS_onGameStart = function () {
         notifyParent('RETROSITE_GAME_STARTED');
+
         requestAnimationFrame(focusGame);
       };
 
       // Clicking the game canvas focuses its containing iframe.
-      gameElement.addEventListener('pointerdown', event => {
-        if (
-          event.target instanceof HTMLCanvasElement ||
-          event.target === gameElement
-        ) {
-          focusGame();
+      gameElement.addEventListener(
+        'pointerdown',
+        event => {
+          if (
+            event.target instanceof HTMLCanvasElement ||
+            event.target === gameElement
+          ) {
+            focusGame();
+          }
         }
-      });
+      );
 
       // Diagnostic: confirms physical keyboard events reach this iframe.
-      window.addEventListener('keydown', event => {
-        if (
-          event.target instanceof HTMLInputElement ||
-          event.target instanceof HTMLTextAreaElement
-        ) {
-          return;
-        }
+      window.addEventListener(
+        'keydown',
+        event => {
+          if (
+            event.target instanceof HTMLInputElement ||
+            event.target instanceof HTMLTextAreaElement
+          ) {
+            return;
+          }
 
-        notifyParent('RETROSITE_KEYBOARD_INPUT', {
-          key: event.key
-        });
-      }, true);
+          notifyParent('RETROSITE_KEYBOARD_INPUT', {
+            key: event.key
+          });
+        },
+        true
+      );
 
       const loader = document.createElement('script');
 
