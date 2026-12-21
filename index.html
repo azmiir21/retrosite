@@ -109,6 +109,13 @@
         <p id="message" class="message" role="status" aria-live="polite" hidden></p>
 
         <div class="handheld" id="handheld">
+          <div class="shoulder-controls shoulder-left">
+            <button type="button" class="device-button shoulder-button" data-key="q" aria-label="Left shoulder L">L</button>
+          </div>
+          <div class="shoulder-controls shoulder-right">
+            <button type="button" class="device-button shoulder-button" data-key="e" aria-label="Right shoulder R">R</button>
+          </div>
+
           <div class="screen-frame" id="screen-frame">
             <div class="screen-placeholder" id="screen-placeholder">
               <div class="placeholder-icon">▶</div>
@@ -117,22 +124,39 @@
             </div>
             <div class="emulator-stage" id="emulator-stage"></div>
           </div>
+
+          <div class="device-controls" id="device-controls" aria-label="Game controls">
+            <div class="left-control-area">
+              <div class="virtual-joystick" id="virtual-joystick" role="application" aria-label="Directional joystick" tabindex="0">
+                <span class="joystick-ring"></span>
+                <span class="joystick-knob" id="joystick-knob"></span>
+              </div>
+            </div>
+            <div class="right-control-area">
+              <button type="button" class="device-button action-button button-b" data-key="x" aria-label="B button">B</button>
+              <button type="button" class="device-button action-button button-a" data-key="z" aria-label="A button">A</button>
+            </div>
+            <div class="system-control-area">
+              <button type="button" class="device-button system-button" data-key="v" aria-label="Select">SELECT</button>
+              <button type="button" class="device-button system-button" data-key="Enter" aria-label="Start">START</button>
+            </div>
+          </div>
         </div>
 
         <details class="customize-panel">
           <summary>Customize player appearance</summary>
           <div class="settings-grid">
-            <label>
-              Background colour
-              <input id="background-color" type="color" value="#202638" />
-            </label>
-            <label>
-              Screen width
-              <input id="screen-width" type="range" min="45" max="100" value="78" />
-            </label>
-            <button type="button" id="reset-settings" class="toolbar-button">Reset appearance</button>
+            <label>Handheld colour <input id="background-color" type="color" value="#202638" /></label>
+            <label>Screen width <input id="screen-width" type="range" min="45" max="100" value="78" /></label>
+            <label>Button size <input id="button-size" type="range" min="42" max="88" value="58" /></label>
+            <label>Button opacity <input id="button-opacity" type="range" min="0.25" max="1" step="0.01" value="0.88" /></label>
+            <label>Button colour <input id="button-color" type="color" value="#d8e0f0" /></label>
+            <label>Joystick colour <input id="joystick-color" type="color" value="#d8e0f0" /></label>
+            <label class="setting-check"><input id="hide-controls" type="checkbox" /> Hide controls</label>
+            <label class="setting-check"><input id="overlay-controls" type="checkbox" /> Place controls over screen</label>
+            <button type="button" id="reset-settings" class="toolbar-button">Reset appearance &amp; controls</button>
           </div>
-          <p class="settings-note">Keyboard and virtual gamepad settings are managed through the built-in EmulatorJS controller.</p>
+          <p class="settings-note">Touch controls: joystick, A/B, L/R, Select and Start. Keyboard: Arrow keys, Z/X, Q/E, V and Enter.</p>
         </details>
 
         <p class="help-text">Keyboard: Arrow keys = directions · X = B · Z = A · Q/E = L/R · Enter = Start · V = Select.</p>
