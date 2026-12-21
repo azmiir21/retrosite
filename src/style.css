@@ -478,7 +478,7 @@ px; }
 
 @media (max-width: 350px) {
   .library-grid { grid-template-columns: 1fr; }
-nav { gap: 11px; font-size: 13px; }
+  nav { gap: 11px; font-size: 13px; }
   .status-pill { font-size: 10px; }
 }
 
@@ -502,4 +502,3 @@ nav { gap: 11px; font-size: 13px; }
     max-height: calc(100vh - 16px) !important;
   }
 }
-
