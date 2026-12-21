@@ -66,15 +66,20 @@ let selectedGameName = '';
 let loadSequence = 0;
 let cachedGames = [];
 
+const pressedKeys = new Set();
+const joystickKeys = new Set();
+
 // -----------------------------------------------------------------------------
 // General helpers
 // -----------------------------------------------------------------------------
+
 function status(text) {
   if (el.status) el.status.textContent = text;
 }
 
 function message(text = '', isError = false) {
   if (!el.message) return;
+
   el.message.textContent = text;
   el.message.hidden = !text;
   el.message.classList.toggle('error', Boolean(text && isError));
@@ -90,14 +95,21 @@ function getDisplayName(filename) {
 }
 
 function makeId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function formatFileSize(bytes = 0) {
-  const safeBytes = Number(bytes) || 0;
-  if (safeBytes < 1024 * 1024) return `${Math.max(1, Math.round(safeBytes / 1024))} KB`;
-  return `${(safeBytes / (1024 * 1024)).toFixed(1)} MB`;
+  const size = Number(bytes) || 0;
+
+  if (size < 1024 * 1024) {
+    return `${Math.max(1, Math.round(size / 1024))} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getGameSystem(game) {
@@ -106,7 +118,8 @@ function getGameSystem(game) {
 
 function isMobileDevice() {
   return window.matchMedia('(max-width: 760px)').matches ||
-    (navigator.maxTouchPoints > 1 && window.matchMedia('(max-width: 1280px)').matches);
+    (navigator.maxTouchPoints > 1 &&
+      window.matchMedia('(max-width: 1280px)').matches);
 }
 
 function isIPhoneOrIPod() {
@@ -115,22 +128,32 @@ function isIPhoneOrIPod() {
 
 function makeNamedFile(data, filename, type = 'application/octet-stream') {
   try {
-    return new File([data], filename, { type, lastModified: Date.now() });
-  } catch (error) {
-    // Older Safari versions may not expose the File constructor consistently.
-    const blob = data instanceof Blob ? data.slice(0, data.size, type) : new Blob([data], { type });
+    return new File([data], filename, {
+      type,
+      lastModified: Date.now()
+    });
+  } catch (_) {
+    const blob = data instanceof Blob
+      ? data.slice(0, data.size, type)
+      : new Blob([data], { type });
+
     try {
-      Object.defineProperty(blob, 'name', { value: filename, configurable: true });
+      Object.defineProperty(blob, 'name', {
+        value: filename,
+        configurable: true
+      });
     } catch (_) {
-      // The ROM loader also receives the display name separately.
+      // The display name is also passed separately to the emulator.
     }
+
     return blob;
   }
 }
 
 // -----------------------------------------------------------------------------
-// IndexedDB storage
+// IndexedDB
 // -----------------------------------------------------------------------------
+
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
     if (!('indexedDB' in window)) {
@@ -139,6 +162,7 @@ function openGameDatabase() {
     }
 
     let request;
+
     try {
       request = indexedDB.open(DB_NAME, DB_VERSION);
     } catch (error) {
@@ -148,6 +172,7 @@ function openGameDatabase() {
 
     request.onupgradeneeded = event => {
       const db = event.target.result;
+
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
@@ -155,10 +180,12 @@ function openGameDatabase() {
 
     request.onsuccess = () => {
       gameDatabase = request.result;
+
       gameDatabase.onversionchange = () => {
         gameDatabase?.close();
         gameDatabase = null;
       };
+
       resolve(gameDatabase);
     };
 
@@ -167,7 +194,7 @@ function openGameDatabase() {
     };
 
     request.onblocked = () => {
-      console.warn('Retrosite game library database upgrade is blocked.');
+      console.warn('Game library database upgrade is blocked.');
     };
   });
 }
@@ -175,11 +202,12 @@ function openGameDatabase() {
 function saveGameRecord(record) {
   return new Promise((resolve, reject) => {
     if (!gameDatabase) {
-      reject(new Error('Local game storage is unavailable in this browser session.'));
+      reject(new Error('Game storage is unavailable.'));
       return;
     }
 
     let transaction;
+
     try {
       transaction = gameDatabase.transaction(STORE_NAME, 'readwrite');
       transaction.objectStore(STORE_NAME).put(record);
@@ -188,64 +216,81 @@ function saveGameRecord(record) {
       return;
     }
 
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error || new Error('Could not save this game.'));
-    transaction.onabort = () => reject(transaction.error || new Error('Game storage operation was cancelled.'));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => {
+      reject(transaction.error || new Error('Could not save this game.'));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error || new Error('Saving was cancelled.'));
+    };
   });
 }
 
 function getAllGames() {
   return new Promise((resolve, reject) => {
     if (!gameDatabase) {
-      reject(new Error('The local game library is unavailable.'));
+      reject(new Error('Game library is unavailable.'));
       return;
     }
 
     const transaction = gameDatabase.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).getAll();
+
     request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error || new Error('Could not read the game library.'));
+    request.onerror = () => {
+      reject(request.error || new Error('Could not read the library.'));
+    };
   });
 }
 
 function getGameById(id) {
   return new Promise((resolve, reject) => {
     if (!gameDatabase) {
-      reject(new Error('The local game library is unavailable.'));
+      reject(new Error('Game library is unavailable.'));
       return;
     }
 
     const transaction = gameDatabase.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).get(id);
+
     request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error || new Error('Could not find this game.'));
+    request.onerror = () => {
+      reject(request.error || new Error('Could not find this game.'));
+    };
   });
 }
 
 function deleteGameRecord(id) {
   return new Promise((resolve, reject) => {
     if (!gameDatabase) {
-      reject(new Error('The local game library is unavailable.'));
+      reject(new Error('Game library is unavailable.'));
       return;
     }
 
     const transaction = gameDatabase.transaction(STORE_NAME, 'readwrite');
     transaction.objectStore(STORE_NAME).delete(id);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error || new Error('Could not remove this game.'));
-    transaction.onabort = () => reject(transaction.error || new Error('The remove operation was cancelled.'));
+
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => {
+      reject(transaction.error || new Error('Could not remove this game.'));
+    };
+    transaction.onabort = () => {
+      reject(transaction.error || new Error('Removal was cancelled.'));
+    };
   });
 }
 
 // -----------------------------------------------------------------------------
-// ROM validation and ZIP extraction
+// GBA ROM and ZIP handling
 // -----------------------------------------------------------------------------
+
 async function getGbaFilesFromArchive(file) {
   let archive;
+
   try {
     archive = await JSZip.loadAsync(file);
-  } catch (error) {
-    throw new Error('This ZIP file is damaged, encrypted, or could not be opened.');
+  } catch (_) {
+    throw new Error('This ZIP file is damaged or cannot be opened.');
   }
 
   return Object.values(archive.files).filter(entry =>
@@ -254,70 +299,102 @@ async function getGbaFilesFromArchive(file) {
 }
 
 async function validateGameFile(file) {
-  if (!file?.name) throw new Error('No game file was selected.');
+  if (!file?.name) {
+    throw new Error('No game file was selected.');
+  }
+
   const extension = file.name.split('.').pop().toLowerCase();
 
   if (extension === 'gba') return true;
+
   if (extension !== 'zip') {
-    throw new Error('Choose a Game Boy Advance (.gba) ROM or a ZIP containing one GBA ROM.');
+    throw new Error('Select a GBA ROM (.gba) or a ZIP containing one GBA ROM.');
   }
 
   const games = await getGbaFilesFromArchive(file);
-  if (games.length === 0) throw new Error('This ZIP does not contain a GBA game (.gba).');
-  if (games.length > 1) throw new Error('This ZIP contains more than one GBA game. Please keep one ROM in each ZIP.');
+
+  if (games.length === 0) {
+    throw new Error('No GBA ROM was found inside this ZIP.');
+  }
+
+  if (games.length > 1) {
+    throw new Error('This ZIP contains multiple GBA ROMs. Keep only one ROM inside each ZIP.');
+  }
+
   return true;
 }
 
 async function extractGame(file) {
   const extension = file.name.split('.').pop().toLowerCase();
+
   if (extension === 'gba') {
-    return makeNamedFile(file, file.name, file.type || 'application/octet-stream');
+    return makeNamedFile(
+      file,
+      file.name,
+      file.type || 'application/octet-stream'
+    );
   }
+
   if (extension !== 'zip') {
-    throw new Error('Choose a GBA ROM or ZIP archive.');
+    throw new Error('Unsupported game file.');
   }
 
   message('Opening ZIP archive...');
+
   const games = await getGbaFilesFromArchive(file);
-  if (games.length === 0) throw new Error('No GBA game was found inside this ZIP.');
-  if (games.length > 1) throw new Error('This ZIP contains multiple GBA games. Please keep one ROM in each ZIP.');
+
+  if (games.length === 0) {
+    throw new Error('No GBA ROM was found inside this ZIP.');
+  }
+
+  if (games.length > 1) {
+    throw new Error('This ZIP contains multiple GBA games.');
+  }
 
   message('Extracting game...');
-  const gameData = await games[0].async('uint8array');
-  const gameName = games[0].name.split(/[\\/]/).pop() || 'game.gba';
-  return makeNamedFile(gameData, gameName, 'application/octet-stream');
+
+  const data = await games[0].async('uint8array');
+  const filename = games[0].name.split(/[\\/]/).pop() || 'game.gba';
+
+  return makeNamedFile(data, filename, 'application/octet-stream');
 }
 
 // -----------------------------------------------------------------------------
-// Add games to the local library
+// Library uploads
 // -----------------------------------------------------------------------------
+
 async function addGamesToLibrary(fileList) {
   const files = Array.from(fileList || []);
+
   if (!files.length) return;
 
-  const supportedFiles = files.filter(file => SUPPORTED_FILE_EXTENSION.test(file.name));
-  const invalidFiles = files.filter(file => !SUPPORTED_FILE_EXTENSION.test(file.name));
-
-  if (!supportedFiles.length) {
-    message('No supported files were selected. Choose a .gba ROM or a .zip containing one GBA ROM.', true);
-    return;
-  }
-
   if (!gameDatabase) {
-    message('Safari did not make local storage available. Try a normal (not Private) browsing tab, or use Select in the player to load a game without saving it.', true);
+    message('Local game storage is unavailable. Try a normal Safari browsing tab.', true);
     return;
   }
 
-  let added = 0;
-  const errors = [];
+  const supported = files.filter(file =>
+    SUPPORTED_FILE_EXTENSION.test(file.name)
+  );
 
-  for (let index = 0; index < supportedFiles.length; index += 1) {
-    const file = supportedFiles[index];
-    status(`Adding game ${index + 1} of ${supportedFiles.length}`);
+  const invalidCount = files.length - supported.length;
+  const errors = [];
+  let added = 0;
+
+  if (!supported.length) {
+    message('Select a .gba file or a ZIP containing one GBA ROM.', true);
+    return;
+  }
+
+  for (let index = 0; index < supported.length; index += 1) {
+    const file = supported[index];
+
+    status(`Adding game ${index + 1}/${supported.length}`);
     message(`Checking ${file.name}...`);
 
     try {
       await validateGameFile(file);
+
       const record = {
         id: makeId(),
         name: getDisplayName(file.name),
@@ -332,25 +409,25 @@ async function addGamesToLibrary(fileList) {
         size: file.size || 0,
         addedAt: Date.now()
       };
+
       await saveGameRecord(record);
       added += 1;
     } catch (error) {
-      console.error(`Could not add ${file.name}:`, error);
-      errors.push(`${file.name}: ${error.message || 'Unable to save this file.'}`);
+      console.error('Game upload error:', file.name, error);
+      errors.push(`${file.name}: ${error.message}`);
     }
   }
 
-  if (invalidFiles.length) errors.push(`${invalidFiles.length} unsupported file(s) were skipped.`);
-
-  try {
-    await renderLibrary();
-  } catch (error) {
-    console.error('Could not refresh the library:', error);
+  if (invalidCount) {
+    errors.push(`${invalidCount} unsupported file(s) skipped.`);
   }
 
+  await renderLibrary();
+
   status(`${added} game(s) added`);
+
   if (errors.length) {
-    message(`Added ${added} game(s). Problems: ${errors.join(' | ')}`, added === 0);
+    message(`Added ${added} game(s). ${errors.join(' | ')}`, added === 0);
   } else {
     message(`Successfully added ${added} game(s) to your library.`);
   }
@@ -358,17 +435,13 @@ async function addGamesToLibrary(fileList) {
 
 function setupLibraryUpload() {
   el.libraryFiles?.addEventListener('change', async event => {
-    const files = event.target.files;
-    if (!files?.length) return;
-
     try {
-      await addGamesToLibrary(files);
+      await addGamesToLibrary(event.target.files);
     } catch (error) {
       console.error(error);
-      status('Library upload failed');
-      message(error.message || 'Unable to save the selected games.', true);
+      message(error.message || 'Unable to add games.', true);
     } finally {
-      // Allows selecting the same file again in Safari.
+      // Allows selecting the same file again on Safari.
       event.target.value = '';
     }
   });
@@ -377,17 +450,22 @@ function setupLibraryUpload() {
 // -----------------------------------------------------------------------------
 // Game artwork
 // -----------------------------------------------------------------------------
+
 function sanitizeArtworkTitle(title) {
-  return String(title || '').replace(/[&*\\/:<>?\|"']/g, '_');
+  return String(title || '').replace(/[&*\\/:<>?|"']/g, '_');
 }
 
 function getArtworkCandidates(game) {
   const repository = game.artworkRepository || GBA_SYSTEM.artworkRepository;
   const title = sanitizeArtworkTitle(game.artworkTitle || game.name);
+
   if (!repository || !title) return [];
 
-  const root = `https://raw.githubusercontent.com/libretro-thumbnails/${repository}/master`;
+  const root =
+    `https://raw.githubusercontent.com/libretro-thumbnails/${repository}/master`;
+
   const file = `${encodeURIComponent(title)}.png`;
+
   return [
     `${root}/Named_Boxarts/${file}`,
     `${root}/Named_Titles/${file}`,
@@ -408,14 +486,16 @@ function createGameArtwork(game) {
   const candidates = getArtworkCandidates(game);
   let candidateIndex = 0;
 
-  const showFallback = () => {
+  function showFallback() {
     image.remove();
     art.classList.add('game-art-placeholder');
+
     const fallback = document.createElement('span');
     fallback.className = 'cover-fallback-title';
     fallback.textContent = game.name || 'RETROSITE';
+
     art.appendChild(fallback);
-  };
+  }
 
   if (!candidates.length) {
     showFallback();
@@ -424,19 +504,27 @@ function createGameArtwork(game) {
 
   image.onerror = () => {
     candidateIndex += 1;
-    if (candidateIndex < candidates.length) image.src = candidates[candidateIndex];
-    else showFallback();
+
+    if (candidateIndex < candidates.length) {
+      image.src = candidates[candidateIndex];
+    } else {
+      showFallback();
+    }
   };
+
   image.src = candidates[0];
   art.appendChild(image);
+
   return art;
 }
 
 // -----------------------------------------------------------------------------
-// Library display, search, filter and sort
+// Library cards, search, filter and sorting
 // -----------------------------------------------------------------------------
+
 function gameMatchesCategory(game, filter) {
   if (filter === 'all') return true;
+
   const category = game.category || GBA_SYSTEM.category;
   const system = getGameSystem(game).toLowerCase();
 
@@ -444,7 +532,11 @@ function gameMatchesCategory(game, filter) {
   if (filter === 'gba') return system === 'game boy advance';
   if (filter === 'sega') return category === 'sega';
   if (filter === 'atari') return category === 'atari';
-  if (filter === 'other') return !['nintendo', 'sega', 'atari'].includes(category);
+
+  if (filter === 'other') {
+    return !['nintendo', 'sega', 'atari'].includes(category);
+  }
+
   return true;
 }
 
@@ -459,7 +551,9 @@ function createGameCard(game) {
   title.textContent = game.name;
 
   const description = document.createElement('p');
-  description.textContent = `${getGameSystem(game)} · ${formatFileSize(game.size)}`;
+  description.textContent =
+    `${getGameSystem(game)} · ${formatFileSize(game.size)}`;
+
   details.append(title, description);
 
   const actions = document.createElement('div');
@@ -469,6 +563,7 @@ function createGameCard(game) {
   playButton.type = 'button';
   playButton.className = 'text-button choose-game';
   playButton.textContent = 'Play';
+
   playButton.addEventListener('click', () => {
     void playLibraryGame(game.id);
   });
@@ -477,14 +572,14 @@ function createGameCard(game) {
   removeButton.type = 'button';
   removeButton.className = 'remove-game';
   removeButton.textContent = 'Remove';
+
   removeButton.addEventListener('click', async () => {
-    const confirmed = window.confirm(`Remove "${game.name}" from your Retrosite library?`);
-    if (!confirmed) return;
+    if (!window.confirm(`Remove "${game.name}" from your library?`)) return;
 
     try {
       await deleteGameRecord(game.id);
       await renderLibrary();
-      message(`${game.name} was removed from this browser's library.`);
+      message(`${game.name} was removed from your library.`);
     } catch (error) {
       console.error(error);
       message(error.message || 'Could not remove this game.', true);
@@ -493,6 +588,7 @@ function createGameCard(game) {
 
   actions.append(playButton, removeButton);
   card.append(createGameArtwork(game), details, actions);
+
   return card;
 }
 
@@ -503,43 +599,54 @@ function renderLibraryView() {
   const category = el.consoleFilter?.value || 'all';
   const sortMode = el.sortGames?.value || 'az';
 
-  let games = cachedGames.filter(game => {
-    const searchableText = [game.name, game.fileName, getGameSystem(game)]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-    return searchableText.includes(query) && gameMatchesCategory(game, category);
+  const games = cachedGames.filter(game => {
+    const searchable = [
+      game.name,
+      game.fileName,
+      getGameSystem(game)
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    return searchable.includes(query) &&
+      gameMatchesCategory(game, category);
   });
 
   games.sort((a, b) => {
     if (sortMode === 'za') return b.name.localeCompare(a.name);
     if (sortMode === 'newest') return (b.addedAt || 0) - (a.addedAt || 0);
     if (sortMode === 'oldest') return (a.addedAt || 0) - (b.addedAt || 0);
+
     return a.name.localeCompare(b.name);
   });
 
   el.library.replaceChildren();
+
   if (el.libraryCount) {
-    el.libraryCount.textContent = query || category !== 'all'
-      ? `${games.length} of ${cachedGames.length} games`
-      : `${cachedGames.length} ${cachedGames.length === 1 ? 'game' : 'games'} stored`;
+    el.libraryCount.textContent =
+      query || category !== 'all'
+        ? `${games.length} of ${cachedGames.length} games`
+        : `${cachedGames.length} ${cachedGames.length === 1 ? 'game' : 'games'} stored`;
   }
 
   if (!games.length) {
     const empty = document.createElement('div');
     empty.className = 'library-empty';
+
     empty.textContent = cachedGames.length === 0
       ? 'Your library is empty. Select "Add games to library" to upload games.'
-      : 'No games match your search or selected category.';
+      : 'No games match your search or category.';
+
     el.library.appendChild(empty);
     return;
   }
 
-  games.forEach(game => el.library.appendChild(createGameCard(game)));
+  games.forEach(game => {
+    el.library.appendChild(createGameCard(game));
+  });
 }
 
 async function renderLibrary() {
   if (!gameDatabase || !el.library) return;
+
   cachedGames = await getAllGames();
   renderLibraryView();
 }
@@ -549,7 +656,6 @@ function setupLibraryControls() {
   el.consoleFilter?.addEventListener('change', renderLibraryView);
   el.sortGames?.addEventListener('change', renderLibraryView);
 }
-JavaScript
 // -----------------------------------------------------------------------------
 // Fullscreen and mobile orientation
 // -----------------------------------------------------------------------------
@@ -1290,4 +1396,43 @@ async function initialize() {
   setupLibraryUpload();
   setupLibraryControls();
   setupFullscreen();
-  set
+  setupVirtualControls();
+  setupEmulatorMessages();
+
+  status('Opening game library...');
+
+  try {
+    await openGameDatabase();
+    await renderLibrary();
+
+    status('Ready');
+  } catch (error) {
+    console.error('Library initialization failed:', error);
+
+    status('Player ready · library unavailable');
+
+    message(
+      'Safari could not open local game storage. Use a normal browsing tab instead of Private Browsing, or select a game directly in the player.',
+      true
+    );
+  }
+}
+
+// Release the game file URL when the page is leaving.
+window.addEventListener('beforeunload', () => {
+  releaseAllVirtualKeys();
+
+  if (romObjectUrl) {
+    URL.revokeObjectURL(romObjectUrl);
+    romObjectUrl = null;
+  }
+});
+
+// Start exactly once.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initialize, {
+    once: true
+  });
+} else {
+  void initialize();
+}
