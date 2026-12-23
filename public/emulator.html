@@ -2,247 +2,241 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080b12">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Retrosite Emulator</title>
+
   <style>
-    * { box-sizing: border-box; }
-    html, body, #game { width: 100%; height: 100%; min-height: 100%; margin: 0; padding: 0; overflow: hidden; background: #080b12; }
-    html, body { overscroll-behavior: none; }
-    body { position: fixed; inset: 0; }
-    #game { position: relative; touch-action: none; outline: none; -webkit-tap-highlight-color: transparent; }
-
-    /* EmulatorJS menus must remain above the canvas and scroll inside the viewport. */
-    .ejs_menu_bar,
-    .ejs_settings_parent,
-    .ejs_popup_container,
-    .ejs_context_menu,
-    .ejs_cheat_parent,
-    .small_popup {
-      z-index: 2147483647 !important;
-      touch-action: pan-y !important;
-    }
-    .ejs_menu_bar {
-      max-width: min(94vw, 440px) !important;
-      max-height: calc(100vh - 24px) !important;
-      max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px) !important;
-      overflow-x: hidden !important;
-      overflow-y: auto !important;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-    }
-    .ejs_settings_parent {
-      width: min(94vw, 440px) !important;
-      max-width: 94vw !important;
-      max-height: calc(100vh - 24px) !important;
-      max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px) !important;
-      overflow-x: hidden !important;
-      overflow-y: auto !important;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-    }
-    .ejs_settings_transition,
-    .ejs_parent_option_div,
-    .ejs_setting_menu {
-      max-height: calc(100vh - 120px) !important;
-      max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 120px)) !important;
-      overflow-x: hidden !important;
-      overflow-y: auto !important;
-      overscroll-behavior: contain;
-      -webkit-overflow-scrolling: touch;
-      touch-action: pan-y !important;
-    }
-    .ejs_popup_container,
-    .ejs_cheat_parent,
-    .small_popup {
-      max-width: 96vw !important;
-      max-height: calc(100vh - 24px) !important;
-      max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px) !important;
-      overflow: auto !important;
-      -webkit-overflow-scrolling: touch;
-    }
-    .ejs_menu_button { touch-action: manipulation !important; }
-
-    /* Retrosite supplies its own joystick and action buttons outside this iframe. */
-    .ejs_virtualGamepad_parent { display: none !important; }
-
-    @media (max-width: 1024px) {
-      .ejs_menu_bar {
-        position: fixed !important;
-        left: 50% !important;
-        top: auto !important;
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-        transform: translateX(-50%) !important;
-        width: min(94vw, 440px) !important;
-        max-width: 94vw !important;
-        max-height: calc(100vh - 32px) !important;
-        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 32px)) !important;
-        padding-bottom: 10px !important;
-      }
-      .ejs_settings_parent {
-        position: fixed !important;
-        left: 50% !important;
-        right: auto !important;
-        top: auto !important;
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-        transform: translateX(-50%) !important;
-        width: min(94vw, 440px) !important;
-        max-width: 94vw !important;
-        max-height: calc(100vh - 24px) !important;
-        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 24px)) !important;
-      }
-      .ejs_menu_button { min-height: 42px; }
+    * {
+      box-sizing: border-box;
     }
 
-    @media (orientation: landscape) and (max-height: 520px) {
-      .ejs_menu_bar,
-      .ejs_settings_parent { max-height: calc(100dvh - 12px) !important; }
-      .ejs_settings_transition,
-      .ejs_parent_option_div,
-      .ejs_setting_menu { max-height: calc(100dvh - 90px) !important; }
+    html,
+    body,
+    #game {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #080b12;
+    }
+
+    #game {
+      position: relative;
+      touch-action: none;
+      outline: none;
     }
   </style>
 </head>
+
 <body>
   <div id="game" tabindex="0" aria-label="Retro game"></div>
 
   <script>
-    (() => {
-      'use strict';
+    const params = new URLSearchParams(location.search);
+    const gameUrl = params.get('game');
+    const gameName = params.get('name') || 'Retrosite Game';
 
-      const params = new URLSearchParams(location.search);
-      const gameUrl = params.get('game');
-      const gameName = params.get('name') || 'Retrosite Game';
-      const gameElement = document.getElementById('game');
-      const KEY_CODES = {
-        ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39,
-        z: 90, x: 88, q: 81, e: 69, v: 86, Enter: 13,
-        a: 65, s: 83, r: 82, Tab: 9
-      };
+    const gameElement = document.getElementById('game');
 
-      function notifyParent(type, extra = {}) {
-        if (window.parent !== window) window.parent.postMessage({ type, ...extra }, location.origin);
+    function notifyParent(type, extra = {}) {
+      if (window.parent !== window) {
+        window.parent.postMessage(
+          { type, ...extra },
+          location.origin
+        );
       }
+    }
 
-      function focusGame() {
-        try {
-          window.focus();
-          gameElement.focus({ preventScroll: true });
-        } catch (_) {
-          try { gameElement.focus(); } catch (__) { /* Safari may block iframe focus. */ }
-        }
+    function focusGame() {
+      try {
+        window.focus();
+        gameElement.focus({ preventScroll: true });
+      } catch (error) {
+        console.warn('Could not focus the game:', error);
       }
+    }
 
-      function onParentVirtualKey(event) {
-        if (event.source !== window.parent || event.origin !== location.origin) return;
-        const data = event.data;
-        if (!data || data.type !== 'RETROSITE_VIRTUAL_KEY' || !KEY_CODES[data.key]) return;
-
-        const key = data.key;
-        const code = key.startsWith('Arrow') ? key : key === 'Enter' ? 'Enter' : key === 'Tab' ? 'Tab' : `Key${key.toUpperCase()}`;
-        const keyEvent = new KeyboardEvent(data.pressed ? 'keydown' : 'keyup', {
-          key,
-          code,
-          bubbles: true,
-          cancelable: true
-        });
-        try {
-          Object.defineProperty(keyEvent, 'keyCode', { get: () => KEY_CODES[key] });
-          Object.defineProperty(keyEvent, 'which', { get: () => KEY_CODES[key] });
-        } catch (_) { /* Read-only properties vary between Safari versions. */ }
-        document.dispatchEvent(keyEvent);
-        if (data.pressed) focusGame();
-      }
-      window.addEventListener('message', onParentVirtualKey);
-
-      if (!gameUrl) {
-        gameElement.textContent = 'No game file was provided.';
-        notifyParent('RETROSITE_EMULATOR_ERROR', { message: 'No game file was provided to the emulator.' });
-        return;
-      }
-
-      // Do not auto-start or auto-fullscreen: Start Game and fullscreen stay user-controlled.
+    if (!gameUrl) {
+      document.body.textContent = 'No game file was provided.';
+    } else {
+      // EmulatorJS main configuration
       window.EJS_player = '#game';
       window.EJS_core = params.get('core') || 'gba';
       window.EJS_gameUrl = gameUrl;
       window.EJS_gameName = gameName;
-      window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+
+      window.EJS_pathtodata =
+        'https://cdn.emulatorjs.org/stable/data/';
+
+      
       window.EJS_startOnLoaded = false;
-      window.EJS_fullscreenOnLoaded = true;
       window.EJS_noAutoFocus = false;
       window.EJS_volume = 0.7;
+      window.EJS_fullscreenOnLoaded = true;
       window.EJS_backgroundColor = '#080b12';
 
+      // Documented EmulatorJS keyboard/controller mapping.
       window.EJS_defaultControls = {
         0: {
           0: { value: 'x', value2: 'BUTTON_2' },
           1: { value: 's', value2: 'BUTTON_4' },
           2: { value: 'v', value2: 'SELECT' },
           3: { value: 'enter', value2: 'START' },
+
           4: { value: 'up arrow', value2: 'DPAD_UP' },
           5: { value: 'down arrow', value2: 'DPAD_DOWN' },
           6: { value: 'left arrow', value2: 'DPAD_LEFT' },
           7: { value: 'right arrow', value2: 'DPAD_RIGHT' },
+
           8: { value: 'z', value2: 'BUTTON_1' },
           9: { value: 'a', value2: 'BUTTON_3' },
+
           10: { value: 'q', value2: 'LEFT_TOP_SHOULDER' },
           11: { value: 'e', value2: 'RIGHT_TOP_SHOULDER' },
+
           12: { value: 'tab', value2: 'LEFT_BOTTOM_SHOULDER' },
           13: { value: 'r', value2: 'RIGHT_BOTTOM_SHOULDER' }
         },
-        1: {}, 2: {}, 3: {}
+
+        1: {},
+        2: {},
+        3: {}
       };
 
-      // The parent page draws the user's familiar PSP-style touch controls.
-      window.EJS_VirtualGamepadSettings = [];
+      // EmulatorJS native touchscreen controller.
+      // Button input indexes: B=0, A=8, Select=2, Start=3.
+      const isMobileLayout = window.matchMedia('(max-width: 1024px)').matches;
 
+      const systemButtonTop = isMobileLayout ? 75 : 30;
+      window.EJS_VirtualGamepadSettings = [
+        {
+          type: 'zone',
+          location: 'left',
+          left: '52%',
+          right: '50%',
+          top:'60%',
+          joystickInput: false,
+          color: '#dfe1ea',
+          inputValues: [4, 5, 6, 7]
+        },
+        {
+          type: 'button',
+          text: 'B',
+          id: 'retrosite-b',
+          location: 'right',
+          left: 65,
+          top: 65,
+          bold: true,
+          input_value: 0
+        },
+        {
+          type: 'button',
+          text: 'A',
+          id: 'retrosite-a',
+          location: 'right',
+          left: 65,
+          top: 4,
+          bold: true,
+          input_value: 8
+        },
+        {
+          type: 'button',
+          text: 'L',
+          id: 'retrosite-l',
+          location: 'top',
+          left: 12,
+          top: 1,
+          bold: true,
+          fontSize: 20,
+          input_value: 10
+        },
+        {
+          type: 'button',
+          text: 'R',
+          id: 'retrosite-r',
+          location: 'top',
+          right: 24,
+          top: 6,
+          bold: true,
+          fontSize: 20,
+          input_value: 11
+        },
+        {
+          type: 'button',
+          text: 'SELECT',
+          id: 'retrosite-select',
+          location: 'center',
+          left: -5,
+          top: 28,
+          fontSize: 12,
+          block: true,
+          input_value: 2
+        },
+        {
+          type: 'button',
+          text: 'START',
+          id: 'retrosite-start',
+          location: 'center',
+          left: 60,
+          top: 28,
+          fontSize: 12,
+          block: true,
+          input_value: 3
+        }
+      ];
+
+      // EmulatorJS reports when it has finished initializing.
       window.EJS_ready = function () {
         notifyParent('RETROSITE_EMULATOR_READY');
       };
+
+      // Restore focus when the actual game starts.
       window.EJS_onGameStart = function () {
         notifyParent('RETROSITE_GAME_STARTED');
         requestAnimationFrame(focusGame);
       };
 
-      // Let EmulatorJS process all menu clicks normally. Only after its own
-      // handler sees the explicit fullscreen item do we ask the parent overlay.
-      document.addEventListener('click', event => {
-        const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-        const button = target?.closest('.ejs_menu_button, button, [role="button"]');
-        if (!button) return;
-        const label = [button.getAttribute('aria-label') || '', button.getAttribute('title') || '', button.textContent || '']
-          .join(' ').replace(/\s+/g, ' ');
-        if (/full\s*screen/i.test(label)) {
-          setTimeout(() => notifyParent('RETROSITE_FULLSCREEN_REQUEST'), 0);
-        }
-      }, false);
-
-      document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') notifyParent('RETROSITE_FULLSCREEN_EXIT');
-      }, false);
-
+      // Clicking the game canvas focuses its containing iframe.
       gameElement.addEventListener('pointerdown', event => {
-        if (event.target instanceof HTMLCanvasElement || event.target === gameElement) focusGame();
+        if (
+          event.target instanceof HTMLCanvasElement ||
+          event.target === gameElement
+        ) {
+          focusGame();
+        }
       });
 
-      let resizeFrame = 0;
-      const refreshEmulatorViewport = () => {
-        cancelAnimationFrame(resizeFrame);
-        resizeFrame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
-      };
-      window.addEventListener('resize', refreshEmulatorViewport, { passive: true });
-      window.addEventListener('orientationchange', refreshEmulatorViewport, { passive: true });
-      window.visualViewport?.addEventListener?.('resize', refreshEmulatorViewport, { passive: true });
+      // Diagnostic: confirms physical keyboard events reach this iframe.
+      window.addEventListener('keydown', event => {
+        if (
+          event.target instanceof HTMLInputElement ||
+          event.target instanceof HTMLTextAreaElement
+        ) {
+          return;
+        }
+
+        notifyParent('RETROSITE_KEYBOARD_INPUT', {
+          key: event.key
+        });
+      }, true);
 
       const loader = document.createElement('script');
-      loader.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
-      loader.async = true;
-      loader.onerror = () => {
-        notifyParent('RETROSITE_EMULATOR_ERROR', { message: 'EmulatorJS could not download its loader. Check your internet connection and reload the game.' });
-        gameElement.textContent = 'Emulator could not load. Check your internet connection and try again.';
+
+      loader.src =
+        'https://cdn.emulatorjs.org/stable/data/loader.js';
+
+      loader.onerror = function () {
+        notifyParent('RETROSITE_EMULATOR_ERROR', {
+          message: 'EmulatorJS could not download its loader.'
+        });
+
+        document.body.textContent =
+          'Emulator could not load. Check your internet connection.';
       };
+
       document.body.appendChild(loader);
-    })();
+    }
   </script>
 </body>
 </html>
