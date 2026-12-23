@@ -1,21 +1,25 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="stylesheet" href="style.css">
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#10131c" />
   <meta name="description" content="Retrosite — play compatible retro games in your browser." />
-  <meta name="format-detection" content="telephone=no" />
   <title>Retrosite — Retro Games</title>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#top" aria-label="Retrosite home">RETROSITE</a>
+      <a class="brand" href="#top" aria-label="Retrosite home">
+         RETROSITE
+      </a>
+
       <nav aria-label="Main navigation">
         <a href="#library">Games</a>
         <a href="#player">Play</a>
       </nav>
+
       <span class="access-note">No accounts · Free to play</span>
     </header>
 
@@ -24,9 +28,15 @@
         <div>
           <p class="eyebrow">THE CLASSICS, IN YOUR BROWSER</p>
           <h1>Press start.<br /><span>Go retro.</span></h1>
-          <p class="hero-copy">A growing collection of compatible classic games. No account required.</p>
-          <a class="primary-link" href="#player">Open game player <span aria-hidden="true"></span></a>
+          <p class="hero-copy">
+            A growing collection of compatible classic games.
+            No account required.
+          </p>
+          <a class="primary-link" href="#player">
+            Open game player <span aria-hidden="true"></span>
+          </a>
         </div>
+
         <div class="hero-art" aria-hidden="true">
           <div class="pixel-sun"></div>
           <div class="pixel-platform platform-one"></div>
@@ -34,20 +44,21 @@
         </div>
       </section>
 
+      <!-- GAME LIBRARY -->
       <section class="section-heading library-heading" id="library">
         <div>
           <h2>Game library</h2>
           <p id="library-count" class="library-count">Loading library...</p>
         </div>
+
         <div class="library-actions">
           <label class="file-button library-upload">
             <span>＋ Add games to library</span>
             <input
               id="library-files"
               type="file"
-              accept="application/octet-stream,application/zip,application/x-zip-compressed,.gba,.zip"
+              accept=".gba,.zip"
               multiple
-              aria-label="Add GBA games or ZIP archives to your library"
             />
           </label>
         </div>
@@ -57,8 +68,14 @@
         <label class="search-wrap">
           <span class="sr-only">Search games</span>
           <span class="search-icon" aria-hidden="true">⌕</span>
-          <input id="game-search" type="search" placeholder="Search games by name..." autocomplete="off" />
+          <input
+            id="game-search"
+            type="search"
+            placeholder="Search games by name..."
+            autocomplete="off"
+          />
         </label>
+
         <label class="select-wrap">
           <span class="sr-only">Filter games by category</span>
           <select id="console-filter">
@@ -70,6 +87,7 @@
             <option value="other">Other systems</option>
           </select>
         </label>
+
         <label class="select-wrap">
           <span class="sr-only">Sort games</span>
           <select id="sort-games">
@@ -82,84 +100,77 @@
       </section>
 
       <section class="library-grid" id="game-list" aria-live="polite">
-        <div class="library-empty" id="library-empty">Your library is empty. Select "Add games to library" to upload games.</div>
+        <div class="library-empty" id="library-empty">
+          Your library is empty. Select "Add games to library" to upload games.
+        </div>
       </section>
 
+      <!-- GAME PLAYER -->
       <section class="player-section" id="player">
         <div class="section-heading player-heading">
-          <div><h2>Emulator</h2></div>
-          <span class="status-pill" id="status" role="status" aria-live="polite">Waiting for a ROM</span>
+          <div>
+            
+            <h2>Emulator</h2>
+          </div>
+
+          <span class="status-pill" id="status">Waiting for a ROM</span>
         </div>
 
         <div class="player-toolbar">
-          <label class="file-button rom-upload">
-            <span>Select game</span>
-            <input
-              id="rom-file"
-              type="file"
-              accept="application/octet-stream,application/zip,application/x-zip-compressed,.gba,.zip"
-              aria-label="Select a GBA ROM or ZIP archive"
-            />
+          <label class="file-button">
+            Select
+            <input id="rom-file" type="file" accept=".gba,.gb,.gbc,.nes,.fds,.unf,.unif,.sfc,.smc,.fig,.swc,.bsx,.gd3,.gd7,.dx2,.nds,.n64,.z64,.v64,.vb,.md,.gen,.smd,.sms,.gg,.32x,.a26,.a52,.a78,.lnx,.j64,.jag,.pce,.ngp,.ngc,.ws,.wsc,.col,.cv,.d64,.adf,.zip
+" />
           </label>
-          <button type="button" id="fullscreen-button" class="toolbar-button" aria-pressed="false">
+
+          <button type="button" id="fullscreen-button" class="toolbar-button">
             Full screen
           </button>
         </div>
 
-        <p id="message" class="message" role="status" aria-live="polite" hidden></p>
-
         <div class="handheld" id="handheld">
-          <div class="shoulder-controls shoulder-left">
-            <button type="button" class="device-button shoulder-button" data-key="q" aria-label="Left shoulder L">L</button>
-          </div>
-          <div class="shoulder-controls shoulder-right">
-            <button type="button" class="device-button shoulder-button" data-key="e" aria-label="Right shoulder R">R</button>
-          </div>
-
           <div class="screen-frame" id="screen-frame">
             <div class="screen-placeholder" id="screen-placeholder">
               <div class="placeholder-icon">▶</div>
               <strong>RETROSITE</strong>
               <span>Select a game from your library to begin</span>
             </div>
-            <div class="emulator-stage" id="emulator-stage"></div>
-          </div>
 
-          <div class="device-controls" id="device-controls" aria-label="Game controls">
-            <div class="left-control-area">
-              <div class="virtual-joystick" id="virtual-joystick" role="application" aria-label="Directional joystick" tabindex="0">
-                <span class="joystick-ring"></span>
-                <span class="joystick-knob" id="joystick-knob"></span>
-              </div>
-            </div>
-            <div class="right-control-area">
-              <button type="button" class="device-button action-button button-b" data-key="x" aria-label="B button">B</button>
-              <button type="button" class="device-button action-button button-a" data-key="z" aria-label="A button">A</button>
-            </div>
-            <div class="system-control-area">
-              <button type="button" class="device-button system-button" data-key="v" aria-label="Select">SELECT</button>
-              <button type="button" class="device-button system-button" data-key="Enter" aria-label="Start">START</button>
-            </div>
+            <div class="emulator-stage" id="emulator-stage"></div>
           </div>
         </div>
 
+        <!-- PLAYER APPEARANCE -->
         <details class="customize-panel">
           <summary>Customize player appearance</summary>
+
           <div class="settings-grid">
-            <label>Handheld colour <input id="background-color" type="color" value="#202638" /></label>
-            <label>Screen width <input id="screen-width" type="range" min="45" max="100" value="78" /></label>
-            <label>Button size <input id="button-size" type="range" min="42" max="88" value="58" /></label>
-            <label>Button opacity <input id="button-opacity" type="range" min="0.25" max="1" step="0.01" value="0.88" /></label>
-            <label>Button colour <input id="button-color" type="color" value="#d8e0f0" /></label>
-            <label>Joystick colour <input id="joystick-color" type="color" value="#d8e0f0" /></label>
-            <label class="setting-check"><input id="hide-controls" type="checkbox" /> Hide controls</label>
-            <label class="setting-check"><input id="overlay-controls" type="checkbox" /> Place controls over screen</label>
-            <button type="button" id="reset-settings" class="toolbar-button">Reset appearance &amp; controls</button>
+            <label>
+              Background colour
+              <input id="background-color" type="color" value="#202638" />
+            </label>
+
+            <label>
+              Screen width
+              <input id="screen-width" type="range" min="45" max="100" value="78" />
+            </label>
+
+            <button type="button" id="reset-settings" class="toolbar-button">
+              Reset appearance
+            </button>
           </div>
-          <p class="settings-note">Touch controls: joystick, A/B, L/R, Select and Start. Keyboard: Arrow keys, Z/X, Q/E, V and Enter.</p>
+
+          <p class="settings-note">
+            Keyboard and virtual gamepad settings are managed through the built-in EmulatorJS controller.
+          </p>
         </details>
 
-        <p class="help-text">Keyboard: Arrow keys = directions · X = B · Z = A · Q/E = L/R · Enter = Start · V = Select.</p>
+        <p class="help-text">
+          Keyboard: Arrow keys = directions · X = B · Z = A ·
+          Q/E = L/R · Enter = Start · V = Select.
+        </p>
+
+        
       </section>
     </main>
 
