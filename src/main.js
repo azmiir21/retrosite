@@ -16,48 +16,35 @@ const el = {
   search: $('#game-search'),
   consoleFilter: $('#console-filter'),
   sortGames: $('#sort-games'),
+
   status: $('#status'),
   message: $('#message'),
+
   screen: $('#screen-frame'),
   stage: $('#emulator-stage'),
   placeholder: $('#screen-placeholder'),
   handheld: $('#handheld'),
+
   fullscreen: $('#fullscreen-button'),
   backgroundColor: $('#background-color'),
   screenWidth: $('#screen-width'),
   reset: $('#reset-settings'),
-  player: $('#player'),
-  deviceControls: $('#device-controls'),
-  joystick: $('#virtual-joystick'),
-  joystickKnob: $('#joystick-knob'),
-  buttonSize: $('#button-size'),
-  buttonOpacity: $('#button-opacity'),
-  buttonColor: $('#button-color'),
-  joystickColor: $('#joystick-color'),
-  hideControls: $('#hide-controls'),
-  overlayControls: $('#overlay-controls')
+  player: $('#player')
 };
 
 const DEFAULTS = {
   backgroundColor: '#202638',
-  screenWidth: 78,
-  buttonSize: 58,
-  buttonOpacity: 0.88,
-  buttonColor: '#d8e0f0',
-  joystickColor: '#d8e0f0',
-  hideControls: false,
-  overlayControls: false
+  screenWidth: 78
 };
 
+// Current GitHub version supports GBA ROMs and ZIP files
+// containing exactly one GBA ROM.
 const GBA_SYSTEM = {
   system: 'Game Boy Advance',
   category: 'nintendo',
   categoryLabel: 'Nintendo',
   artworkRepository: 'Nintendo_-_Game_Boy_Advance'
 };
-
-const SUPPORTED_ROM_EXTENSION = /\.gba$/i;
-const SUPPORTED_FILE_EXTENSION = /\.(gba|zip)$/i;
 
 let gameDatabase = null;
 let emulatorFrame = null;
@@ -66,23 +53,18 @@ let selectedGameName = '';
 let loadSequence = 0;
 let cachedGames = [];
 
-const pressedKeys = new Set();
-const joystickKeys = new Set();
-
-// -----------------------------------------------------------------------------
-// General helpers
-// -----------------------------------------------------------------------------
+// ==========================================
+// GENERAL HELPERS
+// ==========================================
 
 function status(text) {
   if (el.status) el.status.textContent = text;
 }
 
-function message(text = '', isError = false) {
+function message(text = '') {
   if (!el.message) return;
-
   el.message.textContent = text;
   el.message.hidden = !text;
-  el.message.classList.toggle('error', Boolean(text && isError));
 }
 
 function clamp(value, min, max) {
@@ -95,86 +77,42 @@ function getDisplayName(filename) {
 }
 
 function makeId() {
-  if (globalThis.crypto?.randomUUID) {
-    return globalThis.crypto.randomUUID();
-  }
-
+  if (crypto.randomUUID) return crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function formatFileSize(bytes = 0) {
-  const size = Number(bytes) || 0;
-
-  if (size < 1024 * 1024) {
-    return `${Math.max(1, Math.round(size / 1024))} KB`;
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.round(bytes / 1024)} KB`;
   }
 
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getGameSystem(game) {
-  return game?.system || GBA_SYSTEM.system;
+  return game.system || GBA_SYSTEM.system;
 }
 
-function isMobileDevice() {
-  return window.matchMedia('(max-width: 760px)').matches ||
-    (navigator.maxTouchPoints > 1 &&
-      window.matchMedia('(max-width: 1280px)').matches);
-}
-
-function isIPhoneOrIPod() {
-  return /iPhone|iPod/i.test(navigator.userAgent) && !window.MSStream;
-}
-
-function makeNamedFile(data, filename, type = 'application/octet-stream') {
-  try {
-    return new File([data], filename, {
-      type,
-      lastModified: Date.now()
-    });
-  } catch (_) {
-    const blob = data instanceof Blob
-      ? data.slice(0, data.size, type)
-      : new Blob([data], { type });
-
-    try {
-      Object.defineProperty(blob, 'name', {
-        value: filename,
-        configurable: true
-      });
-    } catch (_) {
-      // The display name is also passed separately to the emulator.
-    }
-
-    return blob;
-  }
-}
-
-// -----------------------------------------------------------------------------
-// IndexedDB
-// -----------------------------------------------------------------------------
+// ==========================================
+// INDEXEDDB STORAGE
+// ==========================================
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
     if (!('indexedDB' in window)) {
-      reject(new Error('This browser does not support local game storage.'));
+      reject(new Error('This browser does not support game storage.'));
       return;
     }
 
-    let request;
-
-    try {
-      request = indexedDB.open(DB_NAME, DB_VERSION);
-    } catch (error) {
-      reject(error);
-      return;
-    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
 
     request.onupgradeneeded = event => {
       const db = event.target.result;
 
       if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        db.createObjectStore(STORE_NAME, {
+          keyPath: 'id'
+        });
       }
     };
 
@@ -182,7 +120,7 @@ function openGameDatabase() {
       gameDatabase = request.result;
 
       gameDatabase.onversionchange = () => {
-        gameDatabase?.close();
+        gameDatabase.close();
         gameDatabase = null;
       };
 
@@ -190,7 +128,10 @@ function openGameDatabase() {
     };
 
     request.onerror = () => {
-      reject(request.error || new Error('Could not open the game library.'));
+      reject(
+        request.error ||
+        new Error('Could not open the game library.')
+      );
     };
 
     request.onblocked = () => {
@@ -201,195 +142,160 @@ function openGameDatabase() {
 
 function saveGameRecord(record) {
   return new Promise((resolve, reject) => {
-    if (!gameDatabase) {
-      reject(new Error('Game storage is unavailable.'));
-      return;
-    }
+    const transaction = gameDatabase.transaction(
+      STORE_NAME,
+      'readwrite'
+    );
 
-    let transaction;
+    transaction.objectStore(STORE_NAME).put(record);
 
-    try {
-      transaction = gameDatabase.transaction(STORE_NAME, 'readwrite');
-      transaction.objectStore(STORE_NAME).put(record);
-    } catch (error) {
-      reject(error);
-      return;
-    }
+    transaction.oncomplete = () => resolve();
 
-    transaction.oncomplete = resolve;
     transaction.onerror = () => {
-      reject(transaction.error || new Error('Could not save this game.'));
+      reject(
+        transaction.error ||
+        new Error('Could not save this game.')
+      );
     };
+
     transaction.onabort = () => {
-      reject(transaction.error || new Error('Saving was cancelled.'));
+      reject(
+        transaction.error ||
+        new Error('Game storage operation was cancelled.')
+      );
     };
   });
 }
 
 function getAllGames() {
   return new Promise((resolve, reject) => {
-    if (!gameDatabase) {
-      reject(new Error('Game library is unavailable.'));
-      return;
-    }
+    const transaction = gameDatabase.transaction(
+      STORE_NAME,
+      'readonly'
+    );
 
-    const transaction = gameDatabase.transaction(STORE_NAME, 'readonly');
-    const request = transaction.objectStore(STORE_NAME).getAll();
+    const request = transaction
+      .objectStore(STORE_NAME)
+      .getAll();
 
-    request.onsuccess = () => resolve(request.result || []);
+    request.onsuccess = () => {
+      resolve(request.result || []);
+    };
+
     request.onerror = () => {
-      reject(request.error || new Error('Could not read the library.'));
+      reject(
+        request.error ||
+        new Error('Could not read the game library.')
+      );
     };
   });
 }
 
 function getGameById(id) {
   return new Promise((resolve, reject) => {
-    if (!gameDatabase) {
-      reject(new Error('Game library is unavailable.'));
-      return;
-    }
+    const transaction = gameDatabase.transaction(
+      STORE_NAME,
+      'readonly'
+    );
 
-    const transaction = gameDatabase.transaction(STORE_NAME, 'readonly');
-    const request = transaction.objectStore(STORE_NAME).get(id);
+    const request = transaction
+      .objectStore(STORE_NAME)
+      .get(id);
 
-    request.onsuccess = () => resolve(request.result || null);
+    request.onsuccess = () => {
+      resolve(request.result || null);
+    };
+
     request.onerror = () => {
-      reject(request.error || new Error('Could not find this game.'));
+      reject(
+        request.error ||
+        new Error('Could not find this game.')
+      );
     };
   });
 }
 
 function deleteGameRecord(id) {
   return new Promise((resolve, reject) => {
-    if (!gameDatabase) {
-      reject(new Error('Game library is unavailable.'));
-      return;
-    }
+    const transaction = gameDatabase.transaction(
+      STORE_NAME,
+      'readwrite'
+    );
 
-    const transaction = gameDatabase.transaction(STORE_NAME, 'readwrite');
     transaction.objectStore(STORE_NAME).delete(id);
 
-    transaction.oncomplete = resolve;
+    transaction.oncomplete = () => resolve();
+
     transaction.onerror = () => {
-      reject(transaction.error || new Error('Could not remove this game.'));
-    };
-    transaction.onabort = () => {
-      reject(transaction.error || new Error('Removal was cancelled.'));
+      reject(
+        transaction.error ||
+        new Error('Could not remove this game.')
+      );
     };
   });
 }
 
-// -----------------------------------------------------------------------------
-// GBA ROM and ZIP handling
-// -----------------------------------------------------------------------------
-
-async function getGbaFilesFromArchive(file) {
-  let archive;
-
-  try {
-    archive = await JSZip.loadAsync(file);
-  } catch (_) {
-    throw new Error('This ZIP file is damaged or cannot be opened.');
-  }
-
-  return Object.values(archive.files).filter(entry =>
-    !entry.dir && SUPPORTED_ROM_EXTENSION.test(entry.name)
-  );
-}
+// ==========================================
+// GAME FILE VALIDATION
+// ==========================================
 
 async function validateGameFile(file) {
-  if (!file?.name) {
-    throw new Error('No game file was selected.');
-  }
-
   const extension = file.name.split('.').pop().toLowerCase();
 
   if (extension === 'gba') return true;
 
   if (extension !== 'zip') {
-    throw new Error('Select a GBA ROM (.gba) or a ZIP containing one GBA ROM.');
+    throw new Error(
+      'Only GBA ROM and ZIP files are supported by this version.'
+    );
   }
 
-  const games = await getGbaFilesFromArchive(file);
+  const archive = await JSZip.loadAsync(file);
+
+  const games = Object.values(archive.files).filter(entry => {
+    return !entry.dir && /\.gba$/i.test(entry.name);
+  });
 
   if (games.length === 0) {
-    throw new Error('No GBA ROM was found inside this ZIP.');
+    throw new Error('This ZIP does not contain a GBA game.');
   }
 
   if (games.length > 1) {
-    throw new Error('This ZIP contains multiple GBA ROMs. Keep only one ROM inside each ZIP.');
+    throw new Error('This ZIP contains more than one GBA game.');
   }
 
   return true;
 }
 
-async function extractGame(file) {
-  const extension = file.name.split('.').pop().toLowerCase();
-
-  if (extension === 'gba') {
-    return makeNamedFile(
-      file,
-      file.name,
-      file.type || 'application/octet-stream'
-    );
-  }
-
-  if (extension !== 'zip') {
-    throw new Error('Unsupported game file.');
-  }
-
-  message('Opening ZIP archive...');
-
-  const games = await getGbaFilesFromArchive(file);
-
-  if (games.length === 0) {
-    throw new Error('No GBA ROM was found inside this ZIP.');
-  }
-
-  if (games.length > 1) {
-    throw new Error('This ZIP contains multiple GBA games.');
-  }
-
-  message('Extracting game...');
-
-  const data = await games[0].async('uint8array');
-  const filename = games[0].name.split(/[\\/]/).pop() || 'game.gba';
-
-  return makeNamedFile(data, filename, 'application/octet-stream');
-}
-
-// -----------------------------------------------------------------------------
-// Library uploads
-// -----------------------------------------------------------------------------
+// ==========================================
+// ADD GAMES TO STORAGE
+// ==========================================
 
 async function addGamesToLibrary(fileList) {
-  const files = Array.from(fileList || []);
+  const files = [...fileList];
 
   if (!files.length) return;
 
-  if (!gameDatabase) {
-    message('Local game storage is unavailable. Try a normal Safari browsing tab.', true);
-    return;
-  }
-
-  const supported = files.filter(file =>
-    SUPPORTED_FILE_EXTENSION.test(file.name)
+  const supportedFiles = files.filter(file =>
+    /\.(gba|zip)$/i.test(file.name)
   );
 
-  const invalidCount = files.length - supported.length;
-  const errors = [];
-  let added = 0;
+  const invalidFiles = files.filter(file =>
+    !/\.(gba|zip)$/i.test(file.name)
+  );
 
-  if (!supported.length) {
-    message('Select a .gba file or a ZIP containing one GBA ROM.', true);
+  if (!supportedFiles.length) {
+    message('No supported GBA or ZIP files were selected.');
     return;
   }
 
-  for (let index = 0; index < supported.length; index += 1) {
-    const file = supported[index];
+  let added = 0;
+  const errors = [];
 
-    status(`Adding game ${index + 1}/${supported.length}`);
+  for (let index = 0; index < supportedFiles.length; index++) {
+    const file = supportedFiles[index];
+
+    status(`Adding game ${index + 1} of ${supportedFiles.length}`);
     message(`Checking ${file.name}...`);
 
     try {
@@ -404,22 +310,28 @@ async function addGamesToLibrary(fileList) {
         categoryLabel: GBA_SYSTEM.categoryLabel,
         artworkRepository: GBA_SYSTEM.artworkRepository,
         artworkTitle: getDisplayName(file.name),
-        blob: file.slice(0, file.size, file.type || 'application/octet-stream'),
+        blob: file.slice(
+          0,
+          file.size,
+          file.type || 'application/octet-stream'
+        ),
         type: file.type || 'application/octet-stream',
-        size: file.size || 0,
+        size: file.size,
         addedAt: Date.now()
       };
 
       await saveGameRecord(record);
-      added += 1;
+      added++;
     } catch (error) {
-      console.error('Game upload error:', file.name, error);
+      console.error(`Could not add ${file.name}:`, error);
       errors.push(`${file.name}: ${error.message}`);
     }
   }
 
-  if (invalidCount) {
-    errors.push(`${invalidCount} unsupported file(s) skipped.`);
+  if (invalidFiles.length) {
+    errors.push(
+      `${invalidFiles.length} unsupported file(s) were skipped.`
+    );
   }
 
   await renderLibrary();
@@ -427,37 +339,53 @@ async function addGamesToLibrary(fileList) {
   status(`${added} game(s) added`);
 
   if (errors.length) {
-    message(`Added ${added} game(s). ${errors.join(' | ')}`, added === 0);
+    message(
+      `Added ${added} game(s). Problems: ${errors.join(' | ')}`
+    );
   } else {
-    message(`Successfully added ${added} game(s) to your library.`);
+    message(
+      `Successfully added ${added} game(s) to your library.`
+    );
   }
 }
 
 function setupLibraryUpload() {
   el.libraryFiles?.addEventListener('change', async event => {
+    const files = event.target.files;
+
+    if (!files?.length) return;
+
     try {
-      await addGamesToLibrary(event.target.files);
+      await addGamesToLibrary(files);
     } catch (error) {
       console.error(error);
-      message(error.message || 'Unable to add games.', true);
-    } finally {
-      // Allows selecting the same file again on Safari.
-      event.target.value = '';
+      status('Library upload failed');
+      message(
+        error.message ||
+        'Unable to save the selected games.'
+      );
     }
+
+    event.target.value = '';
   });
 }
 
-// -----------------------------------------------------------------------------
-// Game artwork
-// -----------------------------------------------------------------------------
+// ==========================================
+// GAME COVER ART
+// ==========================================
 
 function sanitizeArtworkTitle(title) {
-  return String(title || '').replace(/[&*\\/:<>?|"']/g, '_');
+  return String(title || '').replace(/[&*\\/:<>?\\|"]/g, '_');
 }
 
 function getArtworkCandidates(game) {
-  const repository = game.artworkRepository || GBA_SYSTEM.artworkRepository;
-  const title = sanitizeArtworkTitle(game.artworkTitle || game.name);
+  const repository =
+    game.artworkRepository ||
+    GBA_SYSTEM.artworkRepository;
+
+  const title = sanitizeArtworkTitle(
+    game.artworkTitle || game.name
+  );
 
   if (!repository || !title) return [];
 
@@ -486,7 +414,7 @@ function createGameArtwork(game) {
   const candidates = getArtworkCandidates(game);
   let candidateIndex = 0;
 
-  function showFallback() {
+  const showFallback = () => {
     image.remove();
     art.classList.add('game-art-placeholder');
 
@@ -495,7 +423,7 @@ function createGameArtwork(game) {
     fallback.textContent = game.name || 'RETROSITE';
 
     art.appendChild(fallback);
-  }
+  };
 
   if (!candidates.length) {
     showFallback();
@@ -503,7 +431,7 @@ function createGameArtwork(game) {
   }
 
   image.onerror = () => {
-    candidateIndex += 1;
+    candidateIndex++;
 
     if (candidateIndex < candidates.length) {
       image.src = candidates[candidateIndex];
@@ -518,9 +446,9 @@ function createGameArtwork(game) {
   return art;
 }
 
-// -----------------------------------------------------------------------------
-// Library cards, search, filter and sorting
-// -----------------------------------------------------------------------------
+// ==========================================
+// DISPLAY, SEARCH, FILTER AND SORT LIBRARY
+// ==========================================
 
 function gameMatchesCategory(game, filter) {
   if (filter === 'all') return true;
@@ -544,6 +472,8 @@ function createGameCard(game) {
   const card = document.createElement('article');
   card.className = 'game-card';
 
+  const artwork = createGameArtwork(game);
+
   const details = document.createElement('div');
   details.className = 'game-card-details';
 
@@ -565,7 +495,7 @@ function createGameCard(game) {
   playButton.textContent = 'Play';
 
   playButton.addEventListener('click', () => {
-    void playLibraryGame(game.id);
+    playLibraryGame(game.id);
   });
 
   const removeButton = document.createElement('button');
@@ -574,20 +504,27 @@ function createGameCard(game) {
   removeButton.textContent = 'Remove';
 
   removeButton.addEventListener('click', async () => {
-    if (!window.confirm(`Remove "${game.name}" from your library?`)) return;
+    const confirmed = window.confirm(
+      `Remove "${game.name}" from your Retrosite library?`
+    );
+
+    if (!confirmed) return;
 
     try {
       await deleteGameRecord(game.id);
       await renderLibrary();
-      message(`${game.name} was removed from your library.`);
+
+      message(
+        `${game.name} was removed from this browser's library.`
+      );
     } catch (error) {
       console.error(error);
-      message(error.message || 'Could not remove this game.', true);
+      message('Could not remove this game.');
     }
   });
 
   actions.append(playButton, removeButton);
-  card.append(createGameArtwork(game), details, actions);
+  card.append(artwork, details, actions);
 
   return card;
 }
@@ -599,23 +536,42 @@ function renderLibraryView() {
   const category = el.consoleFilter?.value || 'all';
   const sortMode = el.sortGames?.value || 'az';
 
-  const games = cachedGames.filter(game => {
-    const searchable = [
+  let games = cachedGames.filter(game => {
+    const searchableText = [
       game.name,
       game.fileName,
       getGameSystem(game)
-    ].filter(Boolean).join(' ').toLowerCase();
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
 
-    return searchable.includes(query) &&
-      gameMatchesCategory(game, category);
+    const matchesSearch = searchableText.includes(query);
+    const matchesCategory = gameMatchesCategory(game, category);
+
+    return matchesSearch && matchesCategory;
+  });
+
+  const collator = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: 'base'
   });
 
   games.sort((a, b) => {
-    if (sortMode === 'za') return b.name.localeCompare(a.name);
-    if (sortMode === 'newest') return (b.addedAt || 0) - (a.addedAt || 0);
-    if (sortMode === 'oldest') return (a.addedAt || 0) - (b.addedAt || 0);
+    switch (sortMode) {
+      case 'za':
+        return collator.compare(b.name, a.name);
 
-    return a.name.localeCompare(b.name);
+      case 'newest':
+        return (b.addedAt || 0) - (a.addedAt || 0);
+
+      case 'oldest':
+        return (a.addedAt || 0) - (b.addedAt || 0);
+
+      case 'az':
+      default:
+        return collator.compare(a.name, b.name);
+    }
   });
 
   el.library.replaceChildren();
@@ -624,7 +580,9 @@ function renderLibraryView() {
     el.libraryCount.textContent =
       query || category !== 'all'
         ? `${games.length} of ${cachedGames.length} games`
-        : `${cachedGames.length} ${cachedGames.length === 1 ? 'game' : 'games'} stored`;
+        : `${cachedGames.length} ${
+            cachedGames.length === 1 ? 'game' : 'games'
+          } stored`;
   }
 
   if (!games.length) {
@@ -633,7 +591,7 @@ function renderLibraryView() {
 
     empty.textContent = cachedGames.length === 0
       ? 'Your library is empty. Select "Add games to library" to upload games.'
-      : 'No games match your search or category.';
+      : 'No games match your search or selected category.';
 
     el.library.appendChild(empty);
     return;
@@ -656,353 +614,10 @@ function setupLibraryControls() {
   el.consoleFilter?.addEventListener('change', renderLibraryView);
   el.sortGames?.addEventListener('change', renderLibraryView);
 }
-// -----------------------------------------------------------------------------
-// Fullscreen and mobile orientation
-// -----------------------------------------------------------------------------
 
-function isPlayerFullscreen() {
-  return Boolean(el.player?.classList.contains('is-fullscreen')) ||
-    document.fullscreenElement === el.player ||
-    document.webkitFullscreenElement === el.player;
-}
-
-function requestLandscapeOrientation() {
-  try {
-    if (screen.orientation?.lock) {
-      screen.orientation.lock('landscape').catch(() => {
-        // iPhone Safari may not allow orientation locking.
-      });
-    }
-  } catch (_) {
-    // Continue with responsive rotation support.
-  }
-}
-
-function updateFullscreenButton() {
-  if (!el.fullscreen) return;
-
-  const active = isPlayerFullscreen();
-
-  el.fullscreen.textContent = active ? 'Exit full screen' : 'Full screen';
-  el.fullscreen.setAttribute('aria-pressed', String(active));
-}
-
-function setPlayerOverlay(active) {
-  if (!el.player) return;
-
-  el.player.classList.toggle('is-fullscreen', active);
-  document.documentElement.classList.toggle('player-overlay-open', active);
-  document.body.classList.toggle('player-overlay-open', active);
-
-  updateFullscreenButton();
-}
-
-async function enterPlayerFullscreen({
-  fromUserGesture = false,
-  forceOverlay = false
-} = {}) {
-  if (!el.player || isPlayerFullscreen()) return;
-
-  if (fromUserGesture) requestLandscapeOrientation();
-
-  const canUseNativeFullscreen =
-    !isIPhoneOrIPod() &&
-    !forceOverlay &&
-    Boolean(document.fullscreenEnabled) &&
-    typeof el.player.requestFullscreen === 'function';
-
-  if (canUseNativeFullscreen) {
-    try {
-      const request = el.player.requestFullscreen({
-        navigationUI: 'hide'
-      });
-
-      await request;
-      updateFullscreenButton();
-      return;
-    } catch (error) {
-      console.warn('Native fullscreen unavailable:', error);
-    }
-  }
-
-  // iPhone Safari fallback.
-  setPlayerOverlay(true);
-}
-
-async function exitPlayerFullscreen() {
-  const nativeElement =
-    document.fullscreenElement ||
-    document.webkitFullscreenElement;
-
-  if (nativeElement === el.player) {
-    try {
-      if (document.exitFullscreen) {
-        await document.exitFullscreen();
-      } else if (document.webkitExitFullscreen) {
-        document.webkitExitFullscreen();
-      }
-    } catch (error) {
-      console.warn('Could not exit native fullscreen:', error);
-    }
-  }
-
-  setPlayerOverlay(false);
-
-  try {
-    screen.orientation?.unlock?.();
-  } catch (_) {
-    // Not supported on every device.
-  }
-}
-
-async function togglePlayerFullscreen() {
-  if (isPlayerFullscreen()) {
-    await exitPlayerFullscreen();
-  } else {
-    await enterPlayerFullscreen({
-      fromUserGesture: true,
-      forceOverlay: isIPhoneOrIPod()
-    });
-  }
-}
-
-function setupFullscreen() {
-  el.fullscreen?.addEventListener('click', () => {
-    void togglePlayerFullscreen();
-  });
-
-  document.addEventListener('fullscreenchange', updateFullscreenButton);
-  document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
-
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isPlayerFullscreen()) {
-      void exitPlayerFullscreen();
-    }
-  });
-}
-
-// -----------------------------------------------------------------------------
-// Virtual PSP controls
-// -----------------------------------------------------------------------------
-
-function sendVirtualKey(key, pressed) {
-  if (!emulatorFrame?.contentWindow) return;
-
-  try {
-    emulatorFrame.contentWindow.postMessage({
-      type: 'RETROSITE_VIRTUAL_KEY',
-      key,
-      pressed: Boolean(pressed)
-    }, location.origin);
-  } catch (error) {
-    console.warn('Could not send virtual control:', error);
-  }
-}
-
-function pressKey(key) {
-  if (!key || pressedKeys.has(key)) return;
-
-  pressedKeys.add(key);
-  sendVirtualKey(key, true);
-}
-
-function releaseKey(key) {
-  if (!key || !pressedKeys.has(key)) return;
-
-  pressedKeys.delete(key);
-  sendVirtualKey(key, false);
-}
-
-function releaseAllVirtualKeys() {
-  [...pressedKeys].forEach(releaseKey);
-  joystickKeys.clear();
-
-  el.joystick?.classList.remove('is-active');
-
-  if (el.joystickKnob) {
-    el.joystickKnob.style.transform = 'translate(-50%, -50%)';
-  }
-}
-
-function setupActionButtons() {
-  const buttons = document.querySelectorAll(
-    '#device-controls .device-button[data-key], .shoulder-controls .device-button[data-key]'
-  );
-
-  buttons.forEach(button => {
-    const key = button.dataset.key;
-
-    if (!key) return;
-
-    button.addEventListener('pointerdown', event => {
-      event.preventDefault();
-
-      try {
-        button.setPointerCapture(event.pointerId);
-      } catch (_) {
-        // Pointer capture is not available in every browser.
-      }
-
-      button.classList.add('is-pressed');
-      pressKey(key);
-    });
-
-    const release = event => {
-      if (event) event.preventDefault();
-
-      button.classList.remove('is-pressed');
-      releaseKey(key);
-    };
-
-    button.addEventListener('pointerup', release);
-    button.addEventListener('pointercancel', release);
-    button.addEventListener('lostpointercapture', release);
-    button.addEventListener('contextmenu', event => event.preventDefault());
-  });
-}
-
-// -----------------------------------------------------------------------------
-// Virtual joystick
-// -----------------------------------------------------------------------------
-
-function updateJoystickKeys(nextKeys) {
-  nextKeys.forEach(key => {
-    if (!joystickKeys.has(key)) {
-      pressKey(key);
-    }
-  });
-
-  joystickKeys.forEach(key => {
-    if (!nextKeys.has(key)) {
-      releaseKey(key);
-    }
-  });
-
-  joystickKeys.clear();
-  nextKeys.forEach(key => joystickKeys.add(key));
-}
-
-function moveJoystick(event) {
-  if (!el.joystick || !el.joystickKnob) return;
-
-  const rect = el.joystick.getBoundingClientRect();
-
-  const centerX = rect.left + rect.width / 2;
-  const centerY = rect.top + rect.height / 2;
-
-  let dx = event.clientX - centerX;
-  let dy = event.clientY - centerY;
-
-  const maxDistance = Math.max(1, rect.width * 0.27);
-  const distance = Math.hypot(dx, dy);
-
-  if (distance > maxDistance) {
-    const scale = maxDistance / distance;
-    dx *= scale;
-    dy *= scale;
-  }
-
-  el.joystickKnob.style.transform =
-    `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-
-  const normalizedX = dx / maxDistance;
-  const normalizedY = dy / maxDistance;
-
-  const nextKeys = new Set();
-  const threshold = 0.32;
-
-  if (normalizedY < -threshold) nextKeys.add('ArrowUp');
-  if (normalizedY > threshold) nextKeys.add('ArrowDown');
-  if (normalizedX < -threshold) nextKeys.add('ArrowLeft');
-  if (normalizedX > threshold) nextKeys.add('ArrowRight');
-
-  el.joystick.classList.toggle('is-active', nextKeys.size > 0);
-
-  updateJoystickKeys(nextKeys);
-}
-
-function resetJoystick() {
-  updateJoystickKeys(new Set());
-
-  el.joystick?.classList.remove('is-active');
-
-  if (el.joystickKnob) {
-    el.joystickKnob.style.transform = 'translate(-50%, -50%)';
-  }
-}
-
-function setupJoystick() {
-  if (!el.joystick) return;
-
-  el.joystick.style.touchAction = 'none';
-
-  el.joystick.addEventListener('pointerdown', event => {
-    event.preventDefault();
-
-    try {
-      el.joystick.setPointerCapture(event.pointerId);
-    } catch (_) {
-      // Continue without pointer capture if unavailable.
-    }
-
-    moveJoystick(event);
-  });
-
-  el.joystick.addEventListener('pointermove', event => {
-    if (!event.buttons && event.pointerType === 'mouse') return;
-    if (!el.joystick.hasPointerCapture?.(event.pointerId)) return;
-
-    event.preventDefault();
-    moveJoystick(event);
-  });
-
-  el.joystick.addEventListener('pointerup', event => {
-    event.preventDefault();
-    resetJoystick();
-  });
-
-  el.joystick.addEventListener('pointercancel', resetJoystick);
-  el.joystick.addEventListener('lostpointercapture', resetJoystick);
-
-  // Keyboard accessibility for the joystick.
-  el.joystick.addEventListener('keydown', event => {
-    const keyMap = {
-      ArrowUp: 'ArrowUp',
-      ArrowDown: 'ArrowDown',
-      ArrowLeft: 'ArrowLeft',
-      ArrowRight: 'ArrowRight'
-    };
-
-    const key = keyMap[event.key];
-
-    if (key) {
-      event.preventDefault();
-      pressKey(key);
-    }
-  });
-
-  el.joystick.addEventListener('keyup', event => {
-    if (event.key.startsWith('Arrow')) {
-      event.preventDefault();
-      releaseKey(event.key);
-    }
-  });
-}
-
-function setupVirtualControls() {
-  setupActionButtons();
-  setupJoystick();
-
-  window.addEventListener('blur', releaseAllVirtualKeys);
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseAllVirtualKeys();
-  });
-}
-
-// -----------------------------------------------------------------------------
-// Play saved games
-// -----------------------------------------------------------------------------
+// ==========================================
+// PLAY GAME FROM LIBRARY
+// ==========================================
 
 async function playLibraryGame(id) {
   try {
@@ -1012,10 +627,12 @@ async function playLibraryGame(id) {
       throw new Error('This game is no longer in your library.');
     }
 
-    const file = makeNamedFile(
-      record.blob,
+    const file = new File(
+      [record.blob],
       record.fileName,
-      record.type || 'application/octet-stream'
+      {
+        type: record.type || 'application/octet-stream'
+      }
     );
 
     await loadRom(file, record.name);
@@ -1027,22 +644,56 @@ async function playLibraryGame(id) {
   } catch (error) {
     console.error(error);
     status('Could not open game');
-    message(error.message || 'Unable to open this game.', true);
+    message(error.message || 'Unable to open this game.');
   }
 }
 
-// -----------------------------------------------------------------------------
-// Emulator iframe
-// -----------------------------------------------------------------------------
+// ==========================================
+// EMULATOR ROM EXTRACTION
+// ==========================================
 
-function connectEmulator(gameFile, displayName) {
-  if (!el.stage) {
-    throw new Error('The emulator screen could not be found.');
+async function extractGame(file) {
+  const extension = file.name.split('.').pop().toLowerCase();
+
+  if (extension === 'gba') return file;
+
+  if (extension !== 'zip') {
+    throw new Error('Choose a GBA ROM or ZIP archive.');
   }
 
-  // Release previous emulator and object URL.
-  releaseAllVirtualKeys();
+  message('Opening ZIP archive...');
 
+  const archive = await JSZip.loadAsync(file);
+
+  const games = Object.values(archive.files).filter(entry => {
+    return !entry.dir && /\.gba$/i.test(entry.name);
+  });
+
+  if (games.length === 0) {
+    throw new Error('No GBA game was found inside this ZIP.');
+  }
+
+  if (games.length > 1) {
+    throw new Error('This ZIP contains multiple GBA games.');
+  }
+
+  message('Extracting game...');
+
+  const gameData = await games[0].async('uint8array');
+  const gameName = games[0].name.split('/').pop();
+
+  return new File(
+    [gameData],
+    gameName,
+    { type: 'application/octet-stream' }
+  );
+}
+
+// ==========================================
+// CONNECT EMULATORJS
+// ==========================================
+
+function connectEmulator(gameFile, displayName) {
   emulatorFrame?.remove();
   emulatorFrame = null;
 
@@ -1054,65 +705,45 @@ function connectEmulator(gameFile, displayName) {
   romObjectUrl = URL.createObjectURL(gameFile);
 
   const frame = document.createElement('iframe');
-
   frame.className = 'emulator-frame';
   frame.title = `Retrosite emulator: ${displayName}`;
-  frame.allow = 'autoplay; fullscreen; gamepad; clipboard-read; clipboard-write';
-
+  frame.allow = 'autoplay; fullscreen; gamepad';
   frame.setAttribute('allowfullscreen', '');
-  frame.setAttribute('webkitallowfullscreen', '');
-  frame.setAttribute('mozallowfullscreen', '');
-  frame.setAttribute('playsinline', '');
-  frame.setAttribute('scrolling', 'no');
-
   frame.tabIndex = 0;
 
   const params = new URLSearchParams();
-
   params.set('game', romObjectUrl);
   params.set('name', displayName);
 
   emulatorFrame = frame;
 
   frame.addEventListener('load', () => {
-    try {
-      frame.contentWindow?.focus();
-    } catch (_) {
-      // Safari can restrict iframe focus.
-    }
-  }, { once: true });
+    status('Emulator page loaded');
+    frame.contentWindow?.focus();
+  });
 
   el.stage.replaceChildren(frame);
 
-  const base = import.meta.env.BASE_URL || '/';
-
-  frame.src = `${base}emulator.html?${params.toString()}`;
+  frame.src =
+    `${import.meta.env.BASE_URL}emulator.html?${params.toString()}`;
 
   if (el.placeholder) {
     el.placeholder.hidden = true;
   }
 }
 
-// -----------------------------------------------------------------------------
-// Load ROM
-// -----------------------------------------------------------------------------
-
-async function loadRom(
-  file,
-  displayName = getDisplayName(file?.name)
-) {
+async function loadRom(file, displayName = getDisplayName(file.name)) {
   if (!file) return;
 
-  if (!SUPPORTED_FILE_EXTENSION.test(file.name || '')) {
+  if (!/\.(gba|zip)$/i.test(file.name)) {
     status('Unsupported file');
-    message('Select a GBA ROM or a ZIP containing one GBA ROM.', true);
+    message('Please choose a GBA or ZIP file.');
     return;
   }
 
   const currentSequence = ++loadSequence;
 
-  selectedGameName = displayName || getDisplayName(file.name);
-
+  selectedGameName = displayName;
   status('Preparing game...');
   message('Checking game file...');
 
@@ -1123,33 +754,30 @@ async function loadRom(
 
     if (currentSequence !== loadSequence) return;
 
-    connectEmulator(gameFile, selectedGameName);
+    connectEmulator(gameFile, displayName);
 
     status('Loading emulator...');
-    message('Emulator loading. Tap Start Game inside the emulator when ready.');
+    message('Use the emulator Start Game button to begin playing.');
   } catch (error) {
-    console.error('ROM loading error:', error);
+    console.error(error);
 
     if (currentSequence !== loadSequence) return;
 
     status('Game loading failed');
-    message(error.message || 'Unable to load this game.', true);
+    message(error.message || 'Unable to load this game.');
   }
 }
 
-// -----------------------------------------------------------------------------
-// Direct ROM selection and drag/drop
-// -----------------------------------------------------------------------------
+// ==========================================
+// DIRECT GAME FILE PICKER
+// ==========================================
 
 function setupRomPicker() {
   el.rom?.addEventListener('change', event => {
     const file = event.target.files?.[0];
 
-    if (file) {
-      void loadRom(file);
-    }
+    if (file) loadRom(file);
 
-    // Allows selecting the same ROM again in Safari.
     event.target.value = '';
   });
 
@@ -1164,20 +792,17 @@ function setupRomPicker() {
 
   el.screen?.addEventListener('drop', event => {
     event.preventDefault();
-
     el.screen.classList.remove('drag-over');
 
     const file = event.dataTransfer?.files?.[0];
 
-    if (file) {
-      void loadRom(file);
-    }
+    if (file) loadRom(file);
   });
 }
 
-// -----------------------------------------------------------------------------
-// Player appearance customization
-// -----------------------------------------------------------------------------
+// ==========================================
+// PLAYER APPEARANCE SETTINGS
+// ==========================================
 
 function readSavedSettings() {
   try {
@@ -1186,112 +811,64 @@ function readSavedSettings() {
     );
 
     return {
-      backgroundColor: /^#[0-9a-f]{6}$/i.test(stored.backgroundColor || '')
-        ? stored.backgroundColor
-        : DEFAULTS.backgroundColor,
+      backgroundColor:
+        /^#[0-9a-f]{6}$/i.test(stored.backgroundColor || '')
+          ? stored.backgroundColor
+          : DEFAULTS.backgroundColor,
 
       screenWidth: Number.isFinite(Number(stored.screenWidth))
         ? clamp(Number(stored.screenWidth), 45, 100)
-        : DEFAULTS.screenWidth,
-
-      buttonSize: Number.isFinite(Number(stored.buttonSize))
-        ? clamp(Number(stored.buttonSize), 42, 88)
-        : DEFAULTS.buttonSize,
-
-      buttonOpacity: Number.isFinite(Number(stored.buttonOpacity))
-        ? clamp(Number(stored.buttonOpacity), 0.25, 1)
-        : DEFAULTS.buttonOpacity,
-
-      buttonColor: /^#[0-9a-f]{6}$/i.test(stored.buttonColor || '')
-        ? stored.buttonColor
-        : DEFAULTS.buttonColor,
-
-      joystickColor: /^#[0-9a-f]{6}$/i.test(stored.joystickColor || '')
-        ? stored.joystickColor
-        : DEFAULTS.joystickColor,
-
-      hideControls: Boolean(stored.hideControls),
-      overlayControls: Boolean(stored.overlayControls)
+        : DEFAULTS.screenWidth
     };
-  } catch (_) {
+  } catch {
     return { ...DEFAULTS };
   }
 }
 
 function readSettings() {
   return {
-    backgroundColor: el.backgroundColor?.value || DEFAULTS.backgroundColor,
+    backgroundColor:
+      el.backgroundColor?.value || DEFAULTS.backgroundColor,
 
     screenWidth: clamp(
       Number(el.screenWidth?.value ?? DEFAULTS.screenWidth),
       45,
       100
-    ),
-
-    buttonSize: clamp(
-      Number(el.buttonSize?.value ?? DEFAULTS.buttonSize),
-      42,
-      88
-    ),
-
-    buttonOpacity: clamp(
-      Number(el.buttonOpacity?.value ?? DEFAULTS.buttonOpacity),
-      0.25,
-      1
-    ),
-
-    buttonColor: el.buttonColor?.value || DEFAULTS.buttonColor,
-    joystickColor: el.joystickColor?.value || DEFAULTS.joystickColor,
-
-    hideControls: Boolean(el.hideControls?.checked),
-    overlayControls: Boolean(el.overlayControls?.checked)
+    )
   };
 }
-
 function applySettings(settings = DEFAULTS) {
-  const safe = {
-    backgroundColor: /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '')
-      ? settings.backgroundColor
-      : DEFAULTS.backgroundColor,
+  const safeSettings = {
+    backgroundColor:
+      /^#[0-9a-f]{6}$/i.test(settings.backgroundColor || '')
+        ? settings.backgroundColor
+        : DEFAULTS.backgroundColor,
 
-    screenWidth: clamp(Number(settings.screenWidth ?? DEFAULTS.screenWidth), 45, 100),
-    buttonSize: clamp(Number(settings.buttonSize ?? DEFAULTS.buttonSize), 42, 88),
-    buttonOpacity: clamp(Number(settings.buttonOpacity ?? DEFAULTS.buttonOpacity), 0.25, 1),
-
-    buttonColor: /^#[0-9a-f]{6}$/i.test(settings.buttonColor || '')
-      ? settings.buttonColor
-      : DEFAULTS.buttonColor,
-
-    joystickColor: /^#[0-9a-f]{6}$/i.test(settings.joystickColor || '')
-      ? settings.joystickColor
-      : DEFAULTS.joystickColor,
-
-    hideControls: Boolean(settings.hideControls),
-    overlayControls: Boolean(settings.overlayControls)
+    screenWidth: clamp(
+      Number(settings.screenWidth ?? DEFAULTS.screenWidth),
+      45,
+      100
+    )
   };
 
-  const root = document.documentElement;
+  document.documentElement.style.setProperty(
+    '--handheld-color',
+    safeSettings.backgroundColor
+  );
 
-  root.style.setProperty('--handheld-color', safe.backgroundColor);
-  root.style.setProperty('--screen-width', `${safe.screenWidth}%`);
-  root.style.setProperty('--control-size', `${safe.buttonSize}px`);
-  root.style.setProperty('--control-opacity', String(safe.buttonOpacity));
-  root.style.setProperty('--control-color', safe.buttonColor);
-  root.style.setProperty('--joystick-color', safe.joystickColor);
+  document.documentElement.style.setProperty(
+    '--screen-width',
+    `${safeSettings.screenWidth}%`
+  );
 
-  el.handheld?.classList.toggle('hide-controls', safe.hideControls);
-  el.handheld?.classList.toggle('overlay-controls', safe.overlayControls);
+  if (el.backgroundColor) {
+    el.backgroundColor.value = safeSettings.backgroundColor;
+  }
 
-  if (el.backgroundColor) el.backgroundColor.value = safe.backgroundColor;
-  if (el.screenWidth) el.screenWidth.value = String(safe.screenWidth);
-  if (el.buttonSize) el.buttonSize.value = String(safe.buttonSize);
-  if (el.buttonOpacity) el.buttonOpacity.value = String(safe.buttonOpacity);
-  if (el.buttonColor) el.buttonColor.value = safe.buttonColor;
-  if (el.joystickColor) el.joystickColor.value = safe.joystickColor;
-  if (el.hideControls) el.hideControls.checked = safe.hideControls;
-  if (el.overlayControls) el.overlayControls.checked = safe.overlayControls;
+  if (el.screenWidth) {
+    el.screenWidth.value = safeSettings.screenWidth;
+  }
 }
-
 function saveSettings() {
   try {
     localStorage.setItem(
@@ -1300,49 +877,55 @@ function saveSettings() {
     );
   } catch (error) {
     console.warn('Could not save appearance settings:', error);
-    message('The browser could not save appearance settings.', true);
   }
 }
 
 function setupSettings() {
   applySettings(readSavedSettings());
 
-  const controls = [
-    el.backgroundColor,
-    el.screenWidth,
-    el.buttonSize,
-    el.buttonOpacity,
-    el.buttonColor,
-    el.joystickColor,
-    el.hideControls,
-    el.overlayControls
-  ].filter(Boolean);
-
-  controls.forEach(control => {
-    const eventName = control.type === 'checkbox'
-      ? 'change'
-      : 'input';
-
-    control.addEventListener(eventName, () => {
-      applySettings(readSettings());
-      saveSettings();
+  [el.backgroundColor, el.screenWidth]
+    .filter(Boolean)
+    .forEach(control => {
+      control.addEventListener('input', () => {
+        applySettings(readSettings());
+        saveSettings();
+      });
     });
-  });
 
   el.reset?.addEventListener('click', () => {
     applySettings(DEFAULTS);
     saveSettings();
-    message('Appearance and controls restored to defaults.');
+    message('Appearance settings restored.');
   });
 }
 
-// -----------------------------------------------------------------------------
-// Emulator communication
-// -----------------------------------------------------------------------------
+// ==========================================
+// FULLSCREEN
+// ==========================================
+
+function setupFullscreen() {
+  el.fullscreen?.addEventListener('click', async () => {
+    const target = el.player || el.handheld;
+
+    try {
+      if (!document.fullscreenElement) {
+        await target?.requestFullscreen?.();
+      } else {
+        await document.exitFullscreen?.();
+      }
+    } catch (error) {
+      console.error(error);
+      message('Fullscreen is unavailable in this browser.');
+    }
+  });
+}
+
+// ==========================================
+// EMULATOR COMMUNICATION
+// ==========================================
 
 function setupEmulatorMessages() {
   window.addEventListener('message', event => {
-    // Only accept messages from our own emulator iframe.
     if (event.origin !== location.origin) return;
     if (event.source !== emulatorFrame?.contentWindow) return;
 
@@ -1352,9 +935,8 @@ function setupEmulatorMessages() {
 
     switch (data.type) {
       case 'RETROSITE_EMULATOR_READY':
-        // Important: do not auto-fullscreen or auto-start.
         status('Emulator ready');
-        message('Ready. Use the emulator menu and tap Start Game when you want to play.');
+        message('Press Start Game inside the emulator.');
         break;
 
       case 'RETROSITE_GAME_STARTED':
@@ -1362,41 +944,28 @@ function setupEmulatorMessages() {
         message('');
         break;
 
+      case 'RETROSITE_KEYBOARD_INPUT':
+        status(`Keyboard received: ${data.key}`);
+        break;
+
       case 'RETROSITE_EMULATOR_ERROR':
         status('Emulator error');
-        message(data.message || 'The emulator could not start.', true);
-        break;
-
-      case 'RETROSITE_FULLSCREEN_REQUEST':
-        void enterPlayerFullscreen({
-          fromUserGesture: true,
-          forceOverlay: isIPhoneOrIPod()
-        });
-        break;
-
-      case 'RETROSITE_FULLSCREEN_EXIT':
-        void exitPlayerFullscreen();
-        break;
-
-      default:
+        message(data.message || 'The emulator could not start.');
         break;
     }
   });
 }
 
-// -----------------------------------------------------------------------------
-// App initialization
-// -----------------------------------------------------------------------------
+// ==========================================
+// INITIALIZE
+// ==========================================
 
 async function initialize() {
-  // Set up all page events before opening IndexedDB.
-  // This ensures the direct ROM picker still works if storage fails.
   setupSettings();
   setupRomPicker();
   setupLibraryUpload();
   setupLibraryControls();
   setupFullscreen();
-  setupVirtualControls();
   setupEmulatorMessages();
 
   status('Opening game library...');
@@ -1404,60 +973,29 @@ async function initialize() {
   try {
     await openGameDatabase();
     await renderLibrary();
-
     status('Ready');
   } catch (error) {
     console.error('Library initialization failed:', error);
-
-    status('Player ready · library unavailable');
+    status('Storage unavailable');
 
     message(
-      'Safari could not open local game storage. Use a normal browsing tab instead of Private Browsing, or select a game directly in the player.',
-      true
+      'Could not open browser storage. Try using Chrome in normal browsing mode.'
     );
   }
 }
 
-// Release the game file URL when the page is leaving.
 window.addEventListener('beforeunload', () => {
-  releaseAllVirtualKeys();
-
   if (romObjectUrl) {
     URL.revokeObjectURL(romObjectUrl);
-    romObjectUrl = null;
   }
 });
 
-// Start exactly once.
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initialize, {
-    once: true
-  });
+  document.addEventListener(
+    'DOMContentLoaded',
+    initialize,
+    { once: true }
+  );
 } else {
-  void initialize();
+  initialize();
 }
-// Start Retrosite
-async function initializeRetrosite() {
-  // Activate page controls
-  setupLibraryControls();
-  setupLibraryUpload();
-  setupRomPicker();
-  setupFullscreen();
-  setupSettings();
-
-  // Open the local game library
-  try {
-    await openGameDatabase();
-    await renderLibrary();
-    status('Waiting for a ROM');
-  } catch (error) {
-    console.error('Retrosite initialization failed:', error);
-    status('Library unavailable');
-    message(
-      error.message || 'Could not initialize the game library.',
-      true
-    );
-  }
-}
-
-void initializeRetrosite();
